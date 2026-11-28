@@ -2,445 +2,174 @@
 
 # AGENTS 工作指南
 
-面向 AI 编码代理的工作指南。**第 1 节（协作方式）优先于一切技术细节**，先读它；第 2–4 节是开发回路、
-编辑器架构与语言服务接入；第 5–7 节按需查阅（第 7 节含 AI 标识要求与排错速查）。
+面向 AI 编码代理的仓库约定。**实现细节看代码注释**：本文件只记跨模块的约束、命令与提交规范。
+某个文件为什么这样写、踩过什么坑，答案在它自己的头注释里，不要回来这里找。
 
-## 1. 协作方式
+## 1. 代码纪律
 
-### 四条工作纪律
+改动以「三个月后还能维护」为标准，收尾时逐条自查：
 
-1. **先出方案，再写代码**：拿不准或有多种做法时，先摆 2–3 套方案等选择。
-2. **小步快跑**：一次一件事，每步配一条能验证的命令，拿到结果再往下走。
-3. **该问就问**：信息不足时先问，不要猜。最多三个问题，每个都附推荐选项。
-4. **汇报真实**：贴实际命令输出；UI / 交互改动附人工验证步骤。
+- **不留过程性注释**：不写「之前是 X，现在改成 Y」「不再经过 Z」「临时」「先这样」「后续再说」。
+  注释只解释**当下为什么这样写**；改动历史交给 git。判断标准：这句话三个月后还成立吗？
+- **不留垃圾**：死代码、注释掉的代码、调试输出（`dbg!` / `println!` / `console.log`）、
+  只为消告警的 `#[allow(...)]` 一律清掉。编译器与 `clippy` 的告警按错误对待。
+- **每个源文件开头**：AI 标识（见 §7）→ 一行用途 → 职责、关键约束、与相邻文件的关系。
+  公共项要有 `///`，写取值含义或约束，不要写「获取 X」这种复述函数名的句子。
+- **中文注释标点**：半角 `,` `:` `;` `(` `)`，句末用全角 `。`。
+- **重构就地对齐**：同一文件内的重复样板抽成具名函数；不为了「更整齐」搬文件、改公开 API、
+  重排无关代码。跨模块搬动先说明理由。
 
-另外三条通用规矩：一律用中文沟通；不要为了完成任务扩大改动范围或顺手重构；
-默认**不提交、不推送**，改动留在工作树里给维护者审。
+## 2. 提交规范
 
-### 改动落在哪个区域
+- 格式：`:emoji: 中文 subject`。subject 不超过 50 字、动词开头、用半角逗号断句、结尾不加句号。
+- 需要解释动机与影响时加 body：每条以 `- ` 开头，讲**为什么**和**影响了什么**；
+  不复述 diff、不贴命令输出。一个 commit 只做一件事。
+- gitmoji 取值：`:sparkles:` 新功能、`:bug:` 修复、`:recycle:` 重构、`:lipstick:` 界面、
+  `:zap:` 性能、`:art:` 代码整洁、`:wrench:` 配置、`:construction_worker:` CI、`:memo:` 文档、
+  `:white_check_mark:` 测试、`:coffin:` 删代码、`:fire:` 删文件、`:bookmark:` 版本号。
+- **只在明确要求时提交或推送**，改动默认留在工作树里。
 
-| 区域 | 归属 | 自由度 |
-| --- | --- | --- |
-| `crates/` 的 `webgal-language-core` / `language-service` / `language-server` / `simulate` / `sentence-macro` | 维护者主导（文件头基本没有 AI 标识） | 先给方案再动手；改动要小、要解释 |
-| `editor/`（前端 Svelte 5 + SvelteKit，后端 Tauri 2 / crate `webgal-ink`）、`crates/expression`、`webgal-snapshot` | AI 主导（文件头多数带标识） | 可自己拿主意，但要补测试、说清边界 |
-| 视频导出：`crates/webgal-video-export`、`crates/webgal-video-render-sys`、`native/webgal-video-render` | AI 主导（新模块，文件头均带标识） | 可重构；但 ABI 与计划结构要同步 Rust/C++ 两侧并跑两端测试。视频导出**仅 Windows**，最近几个版本没有跨平台计划 |
-| `crates/count`、`path-tree`、`json-language-service` | 混合 | 看多数；拿不准就当维护者主导 |
+## 3. 架构
 
-判据是**你要动的那一块**里多数文件带不带 AI 标识（粒度是模块，子模块可以自成一块）。实用形式：
-**本次改动要不要碰没有标识的文件？要，就先出方案。** 跨区域任务（如"给某语言能力加编辑器支持"）
-通常要动 `crates/`，那就是维护者主导。
+一句话：**语言服务（Rust）+ 编辑器（Tauri 2 + SvelteKit）+ 离线视频导出（Rust 计划 + C++ Vulkan 渲染）**。
 
-### 先出方案 / 小步快跑
+| 路径 | 作用 |
+| --- | --- |
+| `crates/webgal-language-core` | 语句模型（`#[sentence(...)]` 属性驱动）、诊断码、变量类型 |
+| `crates/webgal-sentence-macro` | 由语句属性派生 `Display` / `FromPrimary` / `SentenceExt` |
+| `crates/expression` | 变量表达式求值 |
+| `crates/webgal-simulate` | 逻辑模拟与逻辑诊断 |
+| `crates/webgal-language-service` | 补全 / 悬浮 / 高亮 / 重命名等能力，含 wasm 封装 |
+| `crates/webgal-language-server` | stdio 与 WebSocket 服务器、项目初始化 |
+| `crates/webgal-snapshot` | 快照打包 CLI |
+| `crates/webgal-video-export` | 视频导出：读工程 → 编译时间线 → 计划 → 渲染 / 探测时长 |
+| `crates/webgal-video-render-sys` | C ABI 绑定；`build.rs` 构建并静态链接 C++ 渲染器（仅 Windows） |
+| `native/webgal-video-render` | C++ Vulkan 离屏渲染器（静态库），shader 与素材在构建期内嵌 |
+| `editor/` | Ink 编辑器前端（SvelteKit，`adapter-static` 输出 `dist/`） |
+| `editor/src-tauri/` | Ink 后端（crate `webgal-ink`），Tauri command 与本地服务 |
+| `packages/webgal-parse-playground` | 浏览器端 wasm 演练场 |
+| `packages/webgal-vscode-extension` | VS Code 语言客户端 |
+| `packages/webgal-novel-preprocess` | 小说文本预处理（纯逻辑库） |
+| `scripts/` | 仓库级 Python 脚本（源码构成普查等） |
+| `CMakeLists.txt` / `CMakePresets.json` / `vcpkg.json` | 原生代码唯一 workspace 入口，只服务 `native/` |
 
-- 需求开放或存在多种合理做法时，先摆 2–3 套方案，每套写清「改动范围 / 影响面 / 代价 / 风险」并给出推荐。
-  方案没定之前不要开始写大改动。
-- **仓库级机械改写也算大改动**（换语法糖、统一写法、批量改名），哪怕每处都显然等价：列清单、给改写规则、
-  说明哪些命中你**不会**动。
-- 大重构、目录重组、依赖升级、跨模块抽象一律先提出来。
-- 拿不准时用**多轮小改逼近**，而不是一次大改后一起验收。在维护者主导的区域，改完给**代码级**说明。
+编辑器前端按职责分目录：`routes/` 装配、`state/` 全局状态、`ui/` 自绘组件、`commands/` 后端调用封装、
+`lib/` 无 UI 基础设施、`lsp/` 语言服务客户端、`editor/` 编辑行为、`preview/` 实时预览、
+`git/` `tabs/` `voice/` `diagnostics/` `novel/` `dnd/` 各自领域。目录里有什么以 `ls` 为准。
 
-### 问不了人时怎么办
+视频导出链路：`webgal-ink` 的 `video-export` 特性 → `webgal-video-export` → `webgal-video-render-sys`
+→ C ABI → C++ 渲染器。没有 CLI、没有 JSON 计划文件、没有独立渲染进程；非 Windows 构建走
+`service/video_export_stub.rs` 的同签名占位实现。
 
-被当作子任务委派、或无人值守地跑时没法真的等答复。默认动作不是"猜一个做完"，而是：
+## 4. 环境
 
-1. **先判断这是不是缺陷**：能指出**具体的错误行为**（哪一步、什么输入下、结果错在哪）才算；
-   只能论证"这样更好"的一律只出方案。判断不了就**不要改代码**，把结论交上去就停。
-2. **缺陷优先，且不限本次范围**：撞见能证实的既有缺陷（哪怕在维护者主导的模块里）就修掉并补一个测试
-   ——这不叫扩范围。但仍**不要**顺手重构、重命名、升级依赖。
-3. **其余做法写成方案**（范围 / 影响面 / 代价 / 风险 + 推荐），标明"等你选"。
-4. **汇报里分清两类**：哪些是有据可依的修复，哪些是按默认推进、需要复核的。
-5. 不提交，也别动他人未提交的文件。
+- Rust stable，工作区 edition 2024。仓库**没有** `rust-toolchain.toml`，不要假设具体版本号。
+- 换行由 `.gitattributes` 固定为 LF。旧克隆若因 `core.autocrlf=true` 检出成 CRLF，`format-check`
+  会报一整片「不符合格式」——那不是代码问题，用 `prettier --write` 只处理报错的文件即可（索引里
+  本来就是 LF，不会产生真实 diff）。
+- 包管理器是 **bun**：`editor/` 与 `packages/` 下三个包各有自己的 `package.json` 与 `bun.lock`，
+  **没有** npm workspaces，装依赖进对应目录。bun 只当包管理器与脚本运行器（vite / vitest / tauri
+  的 bin 都是 node shebang），别用 `bun --bun run`。
+- `editor/dist` 不在版本控制里，但 Tauri 构建要求它存在：第一次编译前 `bun run --cwd editor build`，
+  或放一个占位 `editor/dist/index.html`。
+- Windows 上编 `webgal-ink` 还需要 CMake ≥ 3.28、Ninja、Vulkan SDK、带 `.git` 的 vcpkg 克隆
+  （`vcpkg.json` 的 `builtin-baseline` 靠 git 解析）。缺这些时用 `--no-default-features` 关掉视频导出。
+  `cmake` 命令必须在 MSVC 环境里执行（先 `vcvars64.bat`），否则找不到 `cl.exe`。
+- CI 不再依赖镜像预装 Vulkan SDK：`.github/actions/setup-vulkan` 缺失时安装并导出 `VULKAN_SDK`；
+  `.github/actions/setup-vcpkg` 负责解析 baseline。
+- Tauri 的 Linux 系统依赖清单以 `.github/workflows/ci.yml` 的 `ink-backend` job 为准。
+- Python 工具：`black` / `pyright` / `types-requests`，配置统一在根 `pyproject.toml`。
 
-### 节奏与验收
+## 5. 命令
 
-- **自动检查是底线**：改 `crates/` 跑 `cargo check` / `cargo test` / `cargo clippy -- --deny warnings`；
-  改 `editor/` 跑 vitest、`type-check`、`lint`、`format-check` 与 `cargo check -p webgal-ink`（命令见第 2 节）。
-  **汇报实际结果，别只写「应该没问题」。**
-- **格式检查是仓库级的**：`cargo fmt --all -- --check` 与 `bun run format-check`，不用挑 crate。
-- **人工实机是终点**：UI、交互、预览、配音这类改动由维护者实机验收。附一段**可照做的步骤**（从哪个入口进、
-  点哪里、预期看到什么、什么算失败），不要只说「已测试」。
-- 改动跨多条链路时，主动建议「先跑一遍看看再继续」。
-
-## 2. 开发回路
-
-### 环境
-
-- Rust stable（工作区 edition 2024）。仓库**没有** `rust-toolchain.toml`，也不声明 `rust-version`，
-  别在文档或代码里假设具体版本号。
-- **依赖由每个 TS 子模块独立管理**：`editor/` 与 `packages/` 下三个包各有自己的 `package.json` 与
-  `bun.lock`，**没有** npm workspaces。装依赖要进到对应目录跑 `bun install`；根目录只做编排。
-  包管理器是 **bun**，勿引入 npm / pnpm / yarn 锁文件。bun 只当包管理器与脚本运行器，实际运行时仍是 node
-  （`vite` / `vitest` / `tauri` 的 bin 都带 `#!/usr/bin/env node`），所以别用 `bun --bun run`。
-- Tauri 2 系统依赖：Windows 用 WebView2；Linux 的包名清单以 `.github/workflows/ci.yml` 的
-  `editor-native` job 为准（会随发行版改动），照抄它安装即可。
-- **Windows 上编译 `webgal-ink` 还需要原生工具链**：CMake ≥ 3.28、Ninja、Vulkan SDK、vcpkg（必须是
-  **带 `.git` 的克隆**，`vcpkg.json` 的 `builtin-baseline` 要用 `git show` 解析版本）。
-  **CI 不再依赖 windows-latest 预装 Vulkan SDK**：`.github/actions/setup-vulkan` 在缺失时用
-  `choco install vulkan-sdk` 安装并导出 `VULKAN_SDK` / `PATH`；`.github/actions/setup-vcpkg`
-  负责解析 baseline（镜像里的 vcpkg 比 baseline 旧时按 SHA 拉取一次）。
-  默认特性 `video-export` 会在 `crates/webgal-video-render-sys/build.rs` 里现场构建并静态链接
-  C++ 渲染器（见下方"视频导出"）。没有这些工具链时用 `--no-default-features` 关掉视频导出，
-  其余功能照常编译。
-- 需要 wasm 时（playground / 浏览器侧）额外装 `wasm32-unknown-unknown` 与 `wasm-pack`，见第 5 节。
-- **Python 脚本的检查工具**：本地装 `black` / `pyright` / `types-requests`（`python -m pip install …`，
-  版本以 `.github/workflows/ci.yml` 的 `python` job 为准）。配置统一在根 `pyproject.toml`，与
-  `.vscode/settings.json` 的 `python.analysis.typeCheckingMode` 保持一致。
-- `editor/dist` **不在版本控制里**，但 Tauri 构建要求它存在：第一次编译前先在 `editor/` 跑
-  `bun run build`（或手工放一个占位 `editor/dist/index.html`），否则构建脚本直接失败。
-
-### 命令
+根目录只做编排，所有命令都是薄封装：
 
 ```bash
-bun run install:all                  # 根目录: 装 editor 与两个 packages（playground 要先 build:wasm）
-cd editor && bun install             # 或者进到任意子模块, 各装各的
+bun run install:all            # editor + novel-preprocess + vscode-extension
+bun run install:playground     # 需先 bun run build:wasm (file: 依赖 wasm 产物)
 
-cd editor
-bun run dev:desktop                  # 完整桌面开发模式（内含 bun install + tauri dev）
-bun run dev                          # 只跑前端（Vite dev server，固定 1420 端口，strictPort）
+bun run check                  # TS 四模块 + Python 快检，不含 wasm 与 build（日常用这个）
+bun run check:full             # check + build:wasm + 各模块 build + rust fmt/clippy/test
 
-bun run test                         # vitest；保持全绿，别让存量用例变红
-bunx vitest run tests/tabs.test.ts   # 只跑单个文件
-bun run type-check                   # svelte-kit sync && svelte-check（不是 tsc）
-bun run lint                         # ESLint + 两个类名护栏（见下）
-bun run format                       # 本子模块的 Prettier（配置仍取根 .prettierrc.json）
+bun run format / format-check  # TS + Python 格式化 / 校验
+bun run lint                   # 四个 TS 模块的 ESLint（含两个类名护栏）
+bun run type-check             # 四个 TS 模块 + pyright
+bun run test                   # editor 与 novel-preprocess 的 vitest
+bun run format:py / type-check:py    # 只跑 Python 那一半
+bun run build:wasm / build:web
+```
 
-# 根目录的编排脚本（串行跑各子模块，CI 用的就是这些检查）
-bun run lint                         # 四个子模块的 lint
-bun run type-check                   # 四个子模块的 type-check + Python 的 pyright
-bun run test                         # editor 与 novel-preprocess 的 vitest
-bun run check                        # build:wasm + format-check + lint + type-check + test
+单个模块：`bun run --cwd <editor|packages/xxx> <script>`；每个子模块都有 `check`
+（format-check + lint + type-check [ + test ]），CI 直接调它。
 
-# Python 脚本的格式化与检查已并入上面的 format / format-check / type-check;
-# 也可以直接调用（scripts/ 与 crates/webgal-language-service/scripts/）
-python -m black scripts crates/webgal-language-service/scripts
-python -m pyright                    # 严格模式，配置在根 pyproject.toml
+```bash
+bun run rust:fmt:check / rust:clippy / rust:test   # workspace 除 webgal-ink
+bun run ink:clippy                                 # 需要 editor/dist 与系统依赖
+bun run native:configure / native:build / native:test / native:format-check / native:tidy
+```
 
-cargo check -p webgal-ink            # 只查编辑器后端；需要 editor/dist 与系统依赖
-cargo clippy -p webgal-ink -- --deny warnings
+直接调用时要知道的几条：
 
-# 视频导出：export 直接依赖 sys；sys 的 build.rs 构建并静态链接 C++ 渲染器
-cargo check -p webgal-video-export
-cargo test -p webgal-video-export    # Windows 上会一并编译渲染器
-cargo test -p webgal-video-render-sys  # 只测 C ABI 封装；C++ 用 RelWithDebInfo
-cargo check -p webgal-ink --no-default-features   # 不编 C++（stub 路径），仍需要 editor/dist
-# 只改 C++ 时：仓库根是唯一的 CMake workspace（子目录没有 presets）
-cmake --preset windows-msvc-debug && cmake --build --preset windows-msvc-debug && ctest --preset windows-msvc-debug
-
-# 真实 GPU 导出验收（可选）：设 WEBGAL_RENDER_GPU_TEST=1 后 render_export 会渲染 fixture；
-# 再用 WEBGAL_RENDER_GPU_PROJECT / _RESOLUTION / _SPEED / _OUTPUT / _LIVE2D_CORE 指向样本。
-# 不要给 _PROJECT 设空串——那会覆盖默认 fixture 路径。
-cargo test -p webgal-video-export --test render_export -- --nocapture
-
-# 改了 crates/webgal-language-service/src/wasm.rs 时额外跑（它只随 wasm32 编译，宿主目标查不到）
+```bash
+cargo check -p webgal-ink                          # 只查编辑器后端
+cargo check -p webgal-ink --no-default-features    # 不编 C++（stub 路径）
+cargo test -p webgal-video-export                  # Windows 上会一并编译渲染器
+cargo test -p webgal-video-export --test render_export -- --nocapture   # 真实 GPU 导出，
+                                                   # WEBGAL_RENDER_GPU_* 见该文件头注释
 cargo check -p webgal-language-service --features simulate-diagnose --target wasm32-unknown-unknown
 ```
 
-几条不能想当然的：
+**不要用 `cargo build/test --workspace` 验证编辑器**：`webgal-ink` 缺 `editor/dist` 或系统依赖时会拖垮
+整个工作区。语言侧一律 `-p`，或加 `--exclude webgal-ink`。
 
-- **类型检查的落点是 `svelte-check`，不是 `tsc`**：`editor/tsconfig.json` 的 `include` 只有
-  `src/**/*.{ts,svelte}`，`tsc --noEmit` 看不见 `.svelte`。别再改回 `tsc`。
-- **`.svelte` 的 lint 与类型分工是刻意的**，且踩过坑：`editor/eslint.config.js` 里那几条 `files` 划分不要随手改，
-  改之前先读那里的注释（`.svelte` 不能进带 `parserOptions.project` 的配置块 —— 现在干脆不开它，`.svelte.ts`
-  必须由 typescript-eslint 解析，svelte 插件 recommended 的 `files` 必须显式收窄）。
-- **`wasm.rs` 是 clippy 的盲区**（`#[cfg(target_arch = "wasm32")]`，宿主目标不编译它）：只要求 `cargo check`
-  通过、别新增告警。
-- **不要用 `cargo build/test --workspace` 验证编辑器**：`webgal-ink` 缺 `editor/dist` 或系统依赖时会拖垮
-  整个工作区。语言侧用 `-p`，或统一加 `--exclude webgal-ink`。CI 也只对 `webgal-ink` 单独设 job。
-- **`editor/scripts/` 的两个类名护栏已接进 `lint`，是致命检查**：`check-css-classes.mjs` 核对模板里
-  用到的类名在 `styles.css` 里都有规则（并报告一遍无人引用的类名，**只报告、不要据此删 CSS**），
-  `check-dynamic-classes.mjs` 核对运行期拼出来的类名。
-- **Python 的严格模式由 `pyproject.toml` 决定，不要只依赖编辑器设置**：`[tool.pyright]` 的 `include`
-  锁定了 `scripts/` 与 `crates/webgal-language-service/scripts/`，新增 Python 脚本要放进这两个目录（或同步
-  改 `include`）；`.vscode/settings.json` 只是把同一套规则同步给 Pylance。`types-requests` 是
-  `update-document.py` 的 `requests` 存根，缺了会让严格模式报 `reportMissingTypeStubs`。
-- **新增 / 删除语言或文件类型时，过一遍 `scripts/source-composition.py`**：语言清单、扩展名表、
-  按文件名识别的特例、配色、模块分组与 HTML 页脚说明都在这个脚本里。漏改不会让任何检查变红，
-  只会让源码画像悄悄失真。
-- CI 分七个 job：`rust`（cargo fmt + clippy + test，共享 `target/`）、`editor`（format-check + lint +
-  type-check + test + **build**，纯 node/bun）、`editor-native`（`webgal-ink` 的 clippy）、
-  `video-export-cpp`（根 workspace 的 format-check + build + tidy + ctest）、
-  `video-export-rust`（Windows，`cargo test` 两个视频导出 crate + `cargo build -p webgal-ink`，
-  验证 build.rs 能找到 CMake/vcpkg/Vulkan SDK 并完成静态链接）、`playground`（wasm + 构建）、
-  `python`（black + pyright）。
-  本地根目录 `bun run check` 覆盖除 clippy 之外的全部检查。
-- **视频导出没有 CLI、没有 JSON、没有独立渲染器进程**：`webgal-video-export` 直接依赖
-  `webgal-video-render-sys`（计划映射、视频时长探测与渲染入口都在 export 侧），后者用 C ABI
-  （`native/webgal-video-render/include/webgal-video-render.h`）把计划写进 C++ 侧再同步导出；
-  Ink 的 `video-export` 特性只依赖 `webgal-video-export`。想加单帧/调试渲染时扩展这个 ABI，
-  **不要**恢复命令行或 plan.json。
+## 6. 跨模块硬约束
 
-### 测试写在哪儿
+1. **语句类型只有一个来源**：`crates/webgal-language-core/src/sentence/statement.rs` 的
+   `#[sentence(...)]` 属性，派生宏据此生成 `Display` / `FromPrimary` / `SentenceExt`。
+   加语句改属性，不要手写解析。
+2. **新增语言能力四处落点**：`webgal-language-service/src/service/*.rs` 实现 →
+   `webgal-language-server/src/server.rs` 能力位与开关 → `webgal-language-service/src/wasm.rs` 封装 →
+   消费方（`editor/src/lsp/` 或 playground），并同步 README 的能力清单。
+3. **`wasm.rs` 是 clippy 的盲区**（只随 wasm32 编译，宿主目标查不到）：改它至少跑一次
+   `cargo check --target wasm32-unknown-unknown`，且不新增告警。
+4. **C ABI 版本**：改 `native/webgal-video-render/include/webgal-video-render.h` 的字段、参数或枚举，
+   `WEBGAL_ABI_VERSION` 与 `webgal-video-render-sys` 的 `EXPECTED_ABI_VERSION` 必须同时 +1（两侧都在
+   建计划与渲染前校验）。
+5. **Vulkan 延迟加载**：`/DELAYLOAD` 只能写在**最终链接**（CMake 的 INTERFACE 选项 + 三个 Rust
+   `build.rs`：render-sys / export / src-tauri），`#pragma comment(linker, …)` 不生效。
+6. **Tauri 前端包与 crate 必须同主次版本**：`tauri build` 会校验，不一致直接退出。
+   `editor/package.json` 里 `@tauri-apps/*` 写精确版本，升级时两边一起动。
+7. **`tower` / `tower-http` / `tower-lsp` / `lsp-types` 在根 `Cargo.toml` 精确锁定**：编辑器后端与语言
+   服务器在同一进程里共享 `lsp-types`，升级必须同时对齐并跑通编辑器编译。
+8. **新增 Tauri command 三处同改**：`src-tauri/src/service/*.rs` 的 `#[tauri::command]` →
+   `lib.rs` 的 `generate_handler![...]` → 前端 `src/commands/*.ts` 封装（组件不直接 `invoke`）。
+   调用新的系统能力要确认 `capabilities/default.json` 已放行。
+9. **样式作用域**：组件不带 `<style>` 块，类名统一写在 `editor/src/styles.css`；`editor/scripts/` 的两个
+   类名护栏已接进 `lint`，其中 `check-dynamic-classes.mjs` 覆盖运行期拼出来的类名。
+10. **新增或移动 Python 脚本**要落在 `pyproject.toml` 的 `[tool.pyright] include` 里，否则静态检查
+    看不见它。
+11. **增删语言、扩展名或模块目录**时同步 `scripts/source-composition.py` 里的清单（语言表、扩展名表、
+    配色、模块分组）。漏改不会有任何检查变红，只会让源码画像悄悄失真。
+12. **测试写成纯逻辑**：不依赖 Tauri / Monaco / window，Svelte 侧只测 `.svelte.ts` 与纯函数模块；
+    组件与交互靠实机验收（启动链路见 `editor/src/lib/boot.ts`）。
 
-两处都会被 vitest 收集，按就近原则选：`editor/tests/*.test.ts`（跨模块逻辑）、源码旁
-`editor/src/**/*.test.ts`（单一模块）。目录里的文件清单会变，别照搬记忆，需要时 `ls editor/tests`。
+编辑器内部的约定（单路由、`ssr = false`、全局样式只在布局里 import、`$state` 深层代理、
+`$effect` 的依赖追踪、磁盘同步的唯一入口、Monaco URI 的序列化坑、预览协议）都写在对应文件的
+头注释里，改动前先读那一段，不要在别处另立规则。
 
-`editor/tests/**` 由 `editor/tsconfig.test.json` **单独**做一次类型检查（`bun run type-check` 的第二段），
-格式也在 `format-check` 的 glob 里；但 `bun run lint` 只扫 `editor/src`，**测试文件不过 ESLint**，改测试时自己留意。
+## 7. AI 标识
 
-新增测试请写成**不依赖 Tauri / Monaco / window 的纯函数**再测；确实要碰 Tauri 时用
-`vi.mock('@tauri-apps/api/core', ...)` + `vi.hoisted` 注入假的 `invoke`，碰 WebSocket 时手写 FakeSocket
-（见 `editor/tests/lsp-client.test.ts`）。这样测试在默认 node 环境下直接跑，不需要 jsdom。
+新增文件或整段生成的代码要标注（见 README 的 AI 使用声明）：
 
-Svelte 侧可测的东西比 React 时代多一类：**`.svelte.ts` 模块（runes）能在 node 里直接跑**（`state/watch.svelte.ts`、
-`state/selectors.ts`、`tabs/*` 都适合单测）。但**组件不要试图在 node 里渲染**——项目没有 jsdom 与组件测试依赖，
-要验组件就实机走查。
-
-## 3. 编辑器架构与约定
-
-```text
-editor/src/                 前端 (Svelte 5 + SvelteKit + Monaco)
-  app.html                  SvelteKit 的 HTML 模板（不再是根目录的 index.html）
-  app.d.ts / ambient.d.ts   SvelteKit 的 App 命名空间；`*.svg?raw` 的模块声明（缺了它图标类型全变 any）
-  routes/                   唯一页面：+layout.svelte 做应用级装配，+page.svelte 按 projectPath 分流
-  state/store.svelte.ts     唯一的全局 store（runes）；导出 appStore/actions 等
-  state/selectors.ts        纯函数选择器（不碰 rune，可直接单测）
-  state/watch.svelte.ts     观察一组取值是否变化（替代 zustand subscribe 的第二参 previous）
-  ui/                       自绘界面：基础件 + 各面板（类名沿用 styles.css，因此组件不带 <style> 块）
-    Icon.svelte / icons.ts  图标：一个组件 + 一份显式静态导入清单
-  styles.css                全局样式唯一来源（主题变量在 :root 与 [data-theme='dark']）
-  commands/*.ts             对后端 invoke 的薄封装（voice / git / snapshot / server / gameConfig / devtools）
-  dnd/                      拖放：应用内"拖路径进编辑器"（指针事件）与系统文件拖进浏览器（webview 事件）
-  lib/*.ts                  无 UI 的基础设施：fs、uri、paths、settings、bindings、session、window、engine、theme、
-                            project-watch（项目根的唯一递归监听，git 状态与磁盘同步共用）
-  project.ts / fileops.ts / unsaved.ts / confirm.ts   项目生命周期、文件操作、未保存与通用确认框
-  lsp/                      LSP 客户端、Monaco 集成、文件监听、重命名、文档链接、高亮回退
-  editor/                   Monaco 之上的编辑行为：差异色块、行内 diff、实时预览标记、落盘队列、磁盘变更同步
-  preview/                  实时预览客户端与协议、全屏、音频桥
-  git/  tabs/  voice/  diagnostics/  novel/           git 状态与差异、选项卡、配音工作流、诊断、小说预处理
-editor/src-tauri/src/       后端 (crate 名 webgal-ink)
-  lib.rs                    Tauri Builder：插件、managed state、invoke_handler 全量注册、退出清理
-  service/lsp.rs            把内置语言服务器桥到本地 WebSocket（每次连接 = 一个新 LSP 实例）
-  service/preview.rs        预览静态服务器 + /api/webgalsync WebSocket 网关（兼容两代引擎）
-  service/highlight.rs / snapshot.rs / git.rs / fs.rs / browser.rs / game_config.rs / startup.rs
-  service/video_export.rs    视频导出 Tauri command：计划 → C ABI → 后台导出/进度/取消
-  service/video_export_stub.rs  未启用 `video-export` 或非 Windows 构建时的同签名占位实现
-  service/voice/            GSOV 进程、音频、缓存、对白重排（见 docs/voice-guide.md）
-  capabilities/default.json 前后端能力白名单
-crates/webgal-video-export/ 视频导出: 读取项目、编译时间线、映射计划并探测/渲染视频
-crates/webgal-video-render-sys/ C ABI 绑定; build.rs 构建并静态链接 C++ 渲染器 (仅 Windows)
-native/webgal-video-render/ C++ Vulkan 离屏渲染器 (静态库; 仓库根是唯一的 CMake workspace)
-CMakeLists.txt / CMakePresets.json / vcpkg.json  原生代码 workspace 入口 (只服务 native/)
-```
-
-上面只列稳定结构，具体文件名与内容以实际目录为准（`ls editor/src` 比记忆可靠）。
-
-**SvelteKit 侧的固定约定**（每条的具体理由都写在对应该文件的注释里）：
-
-- **只有一个路由**（`+page.svelte`）。"打开项目 / 未打开项目"由 `projectPath` 分支，
-  **不要引入真路由**——那会改变交互流程（URL 可寻址、前进后退）。
-- **`ssr = false`**（`+layout.ts`）；产物经 `adapter-static` 写到 **`dist/`**（`tauri.conf.json` 的
-  `frontendDist` 指向 `../dist`）。
-- **版本只有一个源**：`tauri.conf.json` 的 `version` 指向 `../package.json`（即 `editor/package.json`），
-  release 时再由 `--config` 覆盖成 tag 上的版本。**改版本请改 `editor/package.json`**，别在
-  `tauri.conf.json` 里写回字面量。
-- **窗口是「隐藏创建 + 渲染完成后再显示」**：启动时前端要拉模块、装配 Monaco（开发模式下可达数秒），
-  提前显示窗口就是让用户对着空白窗口等。显示动作在 `+page.svelte` 的 `onMount` 调 `revealWindow()`
-  （实现见 `lib/boot.ts`：连等两帧，**刻意不设超时**，否则冷启动时会被兜底逻辑抢在首帧之前）；
-  `+layout.svelte` 还挂了一条 12s 的保险丝兜住「挂载期抛错 / 帧一直不来」。
-  **代价**：前端要是根本没能启动，窗口就永远不出现、也不报错——所以遇到「启动后没有窗口」先按第 7 节
-  的方法直接看 dev server 返回的 HTML，不要猜。
-- **`%sveltekit.head%` / `%sveltekit.body%` 只能出现在 `app.html` 的注入点上**：构建是对整份模板做
-  **字符串替换**的，在任何注释里写一遍这两个占位符，注入内容就会落进注释里，真正的注入点反而留成字面量
-  ——页面永远不启动，而且没有任何报错。故意要提它们时，写成「那两个占位符」。
-- **全局样式只在 `+layout.svelte` import**：它是整份应用的样式来源，写进页面会随页面重写而被静默丢掉。
-  应用级接线（F12、拖放拦阻、主题落地顺序）也都在那里。
-- **组件不带 `<style>` 块**，除非它只定义自己的新类名。Svelte 一旦看到 `<style>` 就给模板类名加作用域哈希，
-  而 `styles.css` 的全局类名不带哈希——结果是一整块样式**静默失效**。要加样式就写进 `styles.css`；确实要在
-  组件内改全局类名时用 `:global(...)`，且它必须在整条选择器的**开头**（写在后面会被编译器整条删除）。
-- **`ui/` 里的类名必须与 `styles.css` 里的选择器对上**；`lint` 会核对。
-
-**改动落点约定**：
-
-- **新增后端能力**必须同时改三处：`src-tauri/src/service/*.rs` 里 `#[tauri::command]` → `lib.rs` 的
-  `tauri::generate_handler![...]` 注册 → 前端 `src/commands/*.ts` 封装一层。组件不直接 `invoke`。
-- **调用系统能力**（文件对话框、写文件、打开外链、监听目录）走 `@tauri-apps/plugin-*`，并确认
-  `capabilities/default.json` 已放行，否则运行时被拒。
-- **状态**集中在 `state/store.svelte.ts`。三条必须保留的兼容面：`useAppStore.getState()`、`setState(patch)`、
-  `subscribe((state, previous) => …)`——非组件代码（LSP / 预览 / 配音控制器 / project / fileops / tabs）与测试
-  大量依赖它们。**组件里不要用 `useAppStore`**：直接读 `appStore` 字段，需要计算就 `$derived`。
-- **`$state` 是深层响应式代理**，与 zustand 的"整份替换"不是一回事。凡把 store 里的对象交给 Monaco /
-  Tauri `invoke` / 第三方库的地方，**先取基本类型或 `$state.snapshot()`**。
-- **runes 的三个静默陷阱**（都踩过）：`$state` **不代理** `Map` / `Set` 的内容；`$derived` 用 `===` 判值，
-  重算出同样的值就不往下传；`{#each}` 对相同 key 复用 DOM，**就地修改条目对象不会到达行**。判断"改了却没反应"
-  时先想这三条。
-- **store 动作里不要"读同一个 `$state` 再写它"**（`x += 1`、比较后写回）：读会把**调用它的 effect** 注册成
-  依赖，写又把它弄脏，于是同一次 flush 里无限重排，Svelte 抛 `effect_update_depth_exceeded`——表现是
-  "任何交互都卡约一秒"。这类写要用 `untrack()` 包住。同理，能重复触发的幂等 setter 要先比较再写。
-- **不要用 `subscribe` 的第二参做变化判断**（Svelte 的订阅不给 previous）——用 `state/watch.svelte.ts` 的
-  `watchValues`。
-- **`$effect` 的依赖追踪会重建昂贵资源**：`$effect` 会把体内**所有同步读取**都变成依赖（这一点与
-  `useEffect(fn, [dep])` 的显式依赖表相反）。建实例的 effect（Monaco、监听器）必须只依赖**实例标识**
-  （如文档路径），其余同步读取一律用 `untrack()` 包住，否则每次按键都会销毁并重建编辑器，光标、滚动位置、
-  撤销栈全丢。见 `ui/CodeEditor.svelte`。
-- **路径 / URI** 用 `lib/paths.ts` 与 `lib/uri.ts` 转换。**不要用 `model.uri.toString()` 往返还原系统路径**
-  ——Monaco 会把 `file:///C:/...` 序列化成 `file:///c%3A/...`，导致发给 LSP 的 URI 错误；model 到路径的映射在
-  `lsp/monaco.ts` 里显式维护。另外语言服务的文档标识是**路径而不是 URI**。
-- **文档落盘**统一走 `editor/document-saver.ts` 的队列（串行写入、回执前重新取内容），不要在别处再写一遍
-  `writeTextFile`。
-- **磁盘 → 编辑器的同步只有一个入口**：`editor/disk-sync.svelte.ts`（判据在 `editor/disk-state.ts`）。规则是
-  「没保存就直接重读、有未保存改动就弹裁决」，谁都别绕开它拿磁盘内容覆盖编辑器。三条配套约束：自己写盘之后
-  必须 `noteDiskContent`（否则被当成外部修改）、冲突未裁决期间该文档**暂停自动保存**（否则内存那份会盖回去）、
-  比较一律按**归一化换行**后的哈希。显式写盘的操作（还原历史 / 切分支 / 切模板）在做完之后要
-  `checkAllOpenDocuments()`，别等文件监听。
-- **依赖版本**：`tower`、`tower-http`、`tower-lsp`、`lsp-types` 在根 `Cargo.toml` 里用 `=` 精确锁定，因为编辑器
-  后端与语言服务器在**同一进程**里共享 `lsp-types`；要升级必须让 `[workspace.dependencies]` 与相关 crate
-  同时对齐并跑通编辑器编译。其余依赖是下限声明，具体版本以 `Cargo.toml` / `Cargo.lock` / `package.json` 为准。
-- **Tauri 的前端包与 crate 必须同主次版本**：`tauri build` 会校验 `@tauri-apps/api` / `@tauri-apps/plugin-*`
-  与 `Cargo.lock` 里 `tauri` / `tauri-plugin-*` 的主次版本，不一致**直接退出**（四个平台一起失败，报
-  "Found version mismatched Tauri packages"）。所以 `editor/package.json` 里那几个 `@tauri-apps/*`
-  **写精确版本**，别用 `^`——宽范围在换锁文件或重新解析时会漂到更高的次版本。升级时两边一起动：
-  改 `editor/src-tauri/Cargo.toml` 的 crate 版本 + `cargo update`，再把 JS 侧对齐到同一主次版本。
-- **视频渲染器的 C ABI 与延迟加载是两条硬约束**：改 `native/.../include/webgal-video-render.h`
-  的字段/参数/枚举时，`WEBGAL_ABI_VERSION` 与 `crates/webgal-video-render-sys` 的
-  `EXPECTED_ABI_VERSION` 必须同时 +1（Rust 侧在创建计划与 render 前校验）；
-  改 `vulkan-1.dll` 的加载方式时，`/DELAYLOAD` 只能写在**最终链接**（CMake 的 INTERFACE
-  选项 + 几个 Rust build.rs），链接器指令不会生效。
-- **Live2D 缺素材是降级而不是失败**：`model3.json` 里登记、但文件不存在的 motion/expression
-  会被跳过，并通过 `plan.warnings`（`WG_LIVE2D_MOTION` / `WG_LIVE2D_EXPRESSION`）提示；
-  脚本写了**从未登记**的名字仍然报错。计划期预检在 `crates/webgal-video-export/src/script/live2d.rs`，
-  运行期跳过在 `native/.../live2d/model.cpp`。
-- **路线预览与实导必须共用同一套遍历**：`api::route_preview` 要跟着
-  `script::timeline::Compiler::run` 走（`callScene` 压栈、`return` 弹栈、`jumpLabel`），否则
-  「预览的路线」会和实际导出的路线漂移。分支选择键与「在此停止」键都是 `scene:line`；停止标记经
-  `ExportConfig.stops` 同时进入预检和导出，改遍历规则时
-  `crates/webgal-video-export/tests/route_test.rs` 与 `tests/flow_test.rs` 要一起补。
-
-## 4. 语言服务接入（Ink 侧最容易踩的地方）
-
-- LSP 走 **WebSocket**：`start_server` 拿到端口后前端直连，**每次连接都是全新的 LSP 实例**；`initialize`
-  握手完成前发出的帧会丢，`lsp/client.ts` 因此把消息攒在队列里，握手后按序冲出。
-- 语言服务器会**反向请求** `workspace/fs/stat`、`workspace/fs/readDirectory`、`workspace/fs/readFile`
-  （协议见 [docs/protocol.md](docs/protocol.md)），前端必须实现；缺一个，项目扫描就会失败。文本同步是 FULL
-  模式，`didChange` 发送完整文档。
-- 文件监听事件必须先按路径合并、再以**单条** `workspace/didChangeWatchedFiles` 转发，存在性复核按固定并发度
-  批量做（`lsp/watch.ts` + `lsp/change-batch.ts`）。逐条转发会在「拷贝一整个立绘文件夹」时淹掉 IPC 与语言服务
-  （issue #25 的症状：状态栏仍显示就绪，实际已卡死）。
-- 语义高亮是前端自己注册的 Monaco provider：全文 provider 的超时预算到点就先返回本地解析结果，不要为了等项目
-  加载而让整篇文档保持灰色；`crates/webgal-language-service` 的 token 类型列表是唯一权威，启动时拉取，
-  静态回退列表要与后端保持一致。
-- 跨文件重命名会直接落盘未打开的文档，**遇到有未保存修改的文件一律拒绝**，避免覆盖用户内容。
-- 诊断是**按项目推**的：每次变更全项目重推，没问题的场景推一个**空数组**（不是不推）。所以 `store.diagnostics`
-  的 key 集合就是"已经收到结果的场景"——前端据此区分**"还没结果"与"确实没问题"**（`diagnostics/model.ts` 的
-  `describeDiagnostics`）。诊断表在**切项目时不会自动清空**（只有关闭项目才清），因此不要假设它属于当前项目。
-- 对话的**文本拓展语法**（`[文字](style=color:#f00)`）在 `](` 之后的**第一个 `)`** 处结束，因此样式取值里写不出
-  `rgb()` / `rgba()`——写了会截断取值、还会把多余的 `)` 漏进正文。要在样式里表达颜色就用 hex；CSS 属性中以
-  `-color` 结尾的才算颜色值。
-- **Monaco 的 provider 必须成对实现**：拿到色块后它会向**同一个** provider 索要改写方案
-  （`provideColorPresentations`），只实现 `provideDocumentColors` 会在点开色块时抛异常。
-- 预览：本地静态服务器 + `/api/webgalsync`，同时兼容 V1 引擎（子协议注册）与旧引擎（整数编码 envelope）。
-  预览是独立站点，改动 `service/preview*` 后要用 `bun run dev:desktop` 实机验证，不要只看单测。
-
-## 5. 其余模块（按需查阅）
-
-```bash
-# 语言服务 / 服务器（Rust 侧主战场）
-cargo check -p webgal-language-service
-cargo test --workspace --exclude webgal-ink        # 与 CI 一致
-cargo run -p webgal-language-server -- --log-level debug     # stdio
-cargo run -p webgal-language-server -- --port 8765           # WebSocket
-
-# 快照打包 CLI
-cargo build -p webgal-snapshot --release
-
-# 文档数据（悬浮文档 / 补全文档的数据源）
-cd crates/webgal-language-service && python scripts/update-document.py   # 依赖 requests，勿手工编辑 data/document.json
-
-# wasm 与 playground（初次需 rustup target add wasm32-unknown-unknown, 并装好 wasm-pack）
-# 顺序要紧: playground 以 file: 依赖 crates/webgal-language-service/pkg, install 必须在 build:wasm 之后
-bun run build:wasm        # 根目录跑; 产物 pkg/ 未纳入 git
-cd packages/webgal-parse-playground && bun install && bun run build
-```
-
-Rust 侧约定：所有语句类型、参数名、默认值、参数依赖、关联资源都声明在
-`crates/webgal-language-core/src/sentence/statement.rs` 的 `#[sentence(...)]` 属性里，由
-`webgal-sentence-macro` 派生 `Display` / `FromPrimary` / `SentenceExt`——**加语句请改属性，不要手写解析**；
-诊断码语义固定（语法 `WG001`–`WG006` 在 core、环境 `WG007` 起在 service、逻辑分析在 simulate），新增语言能力的
-落点是**四处**：`webgal-language-service/src/service/*.rs`（实现）→ `webgal-language-server/src/server.rs`
-（能力位 + `--disable-*` 开关）→ `webgal-language-service/src/wasm.rs`（浏览器侧封装）→ 消费方
-（`editor/src/lsp/` 或 `packages/webgal-parse-playground`）；并同步 `docs/` 与 README 的能力清单。
-
-## 6. 收工前：本文件该不该改
-
-**每次任务收尾时过一遍这张表**，命中就顺手改本文件（doc-only 改动，别和功能改动混在一起提交）。
-
-| 你做了什么 | 要改本文件哪里 |
+| 类型 | 写法 |
 | --- | --- |
-| 新增 / 重命名 / 删除 Tauri command | 第 3 节的「新增后端能力」与架构图 |
-| 新增语言能力（`documentColor` 这类） | 第 5 节的「四处落点」 |
-| 命令、脚本名、端口、构建前置条件变了 | 第 2 节的命令块、第 5 节的命令块 |
-| 新增 / 移动测试，或测试环境（jsdom 等）变了 | 第 2 节「测试写在哪儿」 |
-| 用户可见的语义或文案口径变了（状态、计数、空态、导出格式） | 该模块在第 3 节的说明 + 对应 `docs/`；两者都没有就补上判据 |
-| 新目录、模块边界或状态组织方式变了 | 第 3 节的架构图（它只允许列稳定结构） |
-| 改了 `.svelte` 的**样式作用域策略**（新增 / 移除 `<style>` 块、改用 `:global()`） | 第 3 节「组件不带 `<style>` 块」一条 |
-| 增删了 `editor/scripts/` 下的检查脚本，或把它接进 `lint` / `check` | 第 2 节命令块（说明它是护栏还是报告工具） |
-| 新增 / 移动 Python 脚本，或调整 Python 检查工具 | 根 `pyproject.toml` 的 `[tool.pyright] include`、第 2 节命令块与 CI 的 `python` job |
-| 仓库新增 / 删除语言、扩展名或模块目录（影响源码普查） | `scripts/source-composition.py` 的语言清单 / 扩展名表 / 配色 / 模块分组 / 页脚，见第 2 节最后一条 |
-| 踩到一个耗掉一轮以上调试时间的坑 | 第 7 节排错表 + 对应章节的约定；**能写进代码注释的就写进代码**，别挤占本文件 |
-| CI 增删了检查项 | 第 2 节关于 CI 覆盖范围的说明 |
-| 区域归属变了（某模块由 AI 主导转为人主导，或反之） | 第 1 节的区域表 |
-| 发现本文件与仓库不符 | 就地改正；拿不准的**删掉**，不要编 |
-| 本文件**自身**有未提交改动（`git status` 里它是 `AM`/`M`） | **不要动它**：把该改的地方写进汇报，让维护者自己落笔 |
-| 本节这张表本身过时了 | 直接改它——它也是本文件的一部分 |
+| `.ts` / `.js` / `.css` | `// This file is generated by AI.`（CSS 用 `/* */`） |
+| `.py` / `.toml` / `.yml` / `.yaml` | `# This file is generated by AI.` |
+| `.svelte` / `.html` / `.md` | `<!-- This file is generated by AI. -->` |
+| `.rs` / `.cpp` / `.hpp` / `.h` | `// This file is generated by AI.` |
 
-写法红线：
+标识放在**文件第 1 行**（`app.html` 例外：`<!doctype html>` 必须在最前，否则进入怪异模式），
+紧跟一行文件用途。部分生成写 `partially generated by AI.`；纯润色（措辞、排版）不需要。
 
-- **不要写会漂移的数字**：测试条数、文件个数、行号、覆盖百分比、依赖版本号、构建产物大小。要表达「现在是绿的」
-  这类状态，就写成**一条能自己证明的命令**（如 `bun run test`），或指向 `Cargo.toml` / `package.json` /
-  `Cargo.lock` / `bun.lock` / `.github/workflows/`。
-- **版本号只写"为什么锁"**，而不是写死某个版本。
-- **别在正文里复述代码**：会随实现改动的细节留在代码注释里，本文件只留决策与约束。
-- 判断标准：**这条信息三个月后还成立吗？** 不成立就别写进来。
-
-## 7. AI 标识与排错速查
-
-新增文件或整段生成的代码要标注（见 README 的 AI 使用声明）：`.ts` / `.js` 写
-`// This file is generated by AI.`，`.py` / `.toml` / `.yml` 写 `# This file is generated by AI.`，
-`.svelte` / `.html` / Markdown 写 `<!-- This file is generated by AI. -->`，
-部分生成写 `partially generated by AI.`；纯润色（行文、注释措辞）不需要。标识放在**文件第 1 行**（`app.html`
-例外：必须让 `<!doctype html>` 在最前，否则浏览器进入怪异模式），紧跟一行文件用途。
-
-编辑器与辅助库的文件几乎都带标识，`crates/` 下语言核心与服务多数没有——这正是第 1 节区分区域归属的依据：
-**别把标识加错地方，也别删掉已有的标识**。在维护者主导的 crate 里新建文件**照样加标识**。
-
-| 现象 | 处理 |
-| --- | --- |
-| 编译 `webgal-ink` 报缺前端产物 | `editor/dist` 不存在，先在 `editor/` 跑 `bun run build` |
-| `cargo build -p webgal-ink` 报找不到 `vulkan-1.lib` / `glslc` / CMake / vcpkg | 默认特性 `video-export` 要现场编译 C++ 渲染器（见第 2 节环境）。装齐工具链，或 `--no-default-features` 只编编辑器；Vulkan SDK 可以 `choco install vulkan-sdk` |
-| `cargo` 报 `RuntimeLibrary` 不匹配 / `_calloc_dbg` 未解析 | 渲染器的 C++ 运行时和 rustc 不一致。`build.rs` 已把 dev 配置映到 `RelWithDebInfo`（rustc 在 MSVC 上始终用 release CRT）；自己手动 CMake 构建时要跟着用 Release/RelWithDebInfo，别用 Debug |
-| CMake 配置报 `while checking out baseline from commit …` / `fatal: not a git repository` | `vcpkg.json` 有 `builtin-baseline`，vcpkg 必须是有 git 历史的克隆；解压安装的 vcpkg 先在根目录 `git init` 并 `git fetch --depth 1 origin <baseline>`，或直接换成 `git clone` |
-| 没有 Vulkan 的机器上编辑器启动时报缺 `vulkan-1.dll` / 点导出只弹一句泛化错误 | 检查 `/DELAYLOAD` 是否真的落在了最终链接：`dumpbin /imports <exe>` 应出现 `delay load imports` 段。`/DELAYLOAD` 写成 `#pragma comment(linker, …)` **不生效**，必须在 CMake INTERFACE 选项与三个 Rust `build.rs`（`webgal-video-render-sys` / `webgal-video-export` / `editor/src-tauri`）里传 |
-| 导出报“渲染器 ABI 版本不匹配” | 旧静态库 + 新头文件；`cargo clean -p webgal-video-render-sys` 后重编。改 ABI 时两侧版本常量要同时 +1 |
-| `cargo test -p webgal-video-export --test render_export` 报 `InvalidProject { path: "", ... }` | 环境里把 `WEBGAL_RENDER_GPU_PROJECT` 设成了空串，覆盖了 fixture 默认路径；删掉该变量再跑 |
-| 导出报 `model3.json 中不存在表情/motion` | 只有脚本写了**模型从未登记**的名字才会报错；文件缺失现在是跳过 + `plan.warnings`（见第 3 节）。先确认名字拼写，再看导出对话框的警告区 |
-| `playVideo` 画面出现斜向条纹/逐行错位 | Media Foundation 的 RGB32 缓冲区可能按 16 像素对齐（如 1918×1080 实际为 1920×1088），`MF_MT_DEFAULT_STRIDE` 仍是 1918×4；行距必须从 buffer 长度推断，见 `media/video.cpp` 的 `decode()` |
-| **任意视频/预览全屏后底部留一条黑带** | 最大化窗口 + 无边框全屏时 tao 不清最大化状态；`editor/src/lib/fullscreen.ts` 全局监听 `fullscreenchange` 并复用 `preview/fullscreen.ts` 的顺序补正，预览 iframe 与原生 `<video>` 共用这一处 |
-| 导出的视频没有声音 / 图层开关无效 | 检查 `ExportConfig.include_audio` 与 `layers`；计划完成后会按它们裁剪 `plan.audio` / `plan.background` / `plan.figures` / UI，不在渲染器里猜 |
-| 长片导出（带 BGM/语音）卡在进度 0%、内存持续上涨、MP4 只有文件头 | Media Foundation 的 MP4 muxer 要音视频按时间戳交织；先写完视频再补音频会把视频样本压在队列里（实测 70 s 就开始卡）。音频必须边渲染边写，见 `native/webgal-video-render/src/pipeline/export.cpp` 的 `write_audio_until`，不要改回"渲染完再混音写入" |
-| 导出的 WAV 超过 4 GiB | 现在会自动改用 RF64（64 位长度，见 `media/wav.cpp`）；个别老工具不认 RF64 时再改用 MP4（AAC） |
-| 仓库里出现 `target-xxx/` 之类的目录 | 设了自定义 `CARGO_TARGET_DIR`（例如验证 `+crt-static` 时）。`.gitignore` 的 `target-*/` 已覆盖；不需要就删掉，它会占几 GB |
-| **界面整窗空白，前端完全不启动，控制台也没有报错** | 直接看 dev server 吐的 HTML：`curl http://localhost:1420/`。若 `%sveltekit.body%` 还是**字面量**，说明 `app.html` 的注释里写了那两个占位符，被构建替换掉、把真正的注入点挤掉了（见第 3 节）。这类故障类型检查、构建、单测全绿 |
-| **调试已启动，但桌面上看不到窗口，也没有报错** | 主窗口是 `visible: false` 隐藏创建的，只有首帧之后那一次 `revealWindow()` 会显示它——**前端没跑起来就是这类症状**。别猜：先 `curl http://localhost:1420/` 看 dev server 返回的 HTML（注入脚本在不在、占位符有没有留成字面量，见上一行），再看 `tauri dev` 有没有真的跑到 `webgal-ink.exe`（1420 被占时 `vite dev` 会因 `strictPort` 失败，`beforeDevCommand` 一挂就不会启动应用）。`+layout.svelte` 的保险丝会在约 12s 后兜底显示窗口并打 `[boot]` 警告 |
-| Linux 上 `webgal-ink` 编译失败 | 装 Tauri 系统依赖（见第 2 节），或只验证语言侧并加 `--exclude webgal-ink` |
-| 编辑器里注释文字莫名变英文 / 提示失效 | 检查文件是否为 UTF-8；改文件请用读写工具，别用会按 GBK 转码的命令行重定向 |
-| 打开项目后没有高亮、状态栏却显示就绪 | 文件监听事件风暴或握手前丢帧，见第 4 节；用 `--log-level debug` 看语言服务器日志（走 stderr） |
-| **外部改了文件（或点了「还原历史」/「切分支」/「切模板」）之后，编辑器里还是旧内容** | 磁盘 → 编辑器的同步只在 `editor/disk-sync.svelte.ts`，而且只同步**打开中的文档**。先确认那份文件确实开着；再看触发链路：项目监听（`lib/project-watch.ts`，与 git 状态刷新共用一条）、窗口聚焦、显式动作后的 `checkAllOpenDocuments()`。若表现是"自己的保存被当成外部修改"，检查那条写盘路径有没有 `noteDiskContent` |
-| 预览白屏或不同步 | 确认静态站点已挂载（`add_static_site` 的项目 / 引擎路径），并检查 `/api/webgalsync` 连接 |
-| **拖放没反应（从资源管理器拖进场景 / 资源，或把资源、选项卡拖进编辑器）** | 页面内的 HTML5 DnD 在本应用里**不可用**：窗口没关 `dragDropEnabled`，Tauri 接管系统拖放后页面的 `dragover` / `drop` 不再派发，`dataTransfer.files[].path` 也不存在。系统文件走 webview 的拖放事件、应用内拖拽用指针事件，见第 3 节 `dnd/` |
-| 单测在新环境跑不起来 | 测试应保持 node 环境纯逻辑，勿引入 jsdom / 真实 Tauri；参照 `editor/tests/lsp-client.test.ts` |
-| ESLint 对 `.svelte` / `.svelte.ts` 报 `Parsing error: parserOptions.project has been provided` 或 `Unexpected token {` | 配置文件里的 `files` 划分错了，见第 2 节的分工说明 |
-| 在 `$props()` 解构里写 JSDoc（`/** */`）导致一整片无关文件报语法 / 类型错 | 解构模式里不能放 JSDoc。注释移到解构**外面**并改用 `/* */`；报错会级联到别的文件，别被吓到 |
-| 变量名取成 `state` / `derived` 导致编译器报 "used before its declaration" | 那些名字与 `$state` / `$derived` rune 撞名，编译器按 rune 解析。改名成 `sessionState` / `derivedParams` 一类 |
-| 组件模板里写了 JSX 风格的元素字面量（`{cond ? <b/> : null}`）报 `Unexpected token` | Svelte 模板不是 JSX。用 `{#if cond}…{/if}` |
-| **清理"未使用的 CSS"之后，某个对话框宽度 / 徽章配色整组失效** | 那个类名是**运行期拼出来**的，静态扫描看不到。删死 CSS 前先跑 `node editor/scripts/check-dynamic-classes.mjs` |
-| PowerShell 里 `cargo … 2>&1 \| …` 报 `NativeCommandError`、exit=1 | PowerShell 把 cargo 的 stderr 当成错误，**不是编译失败**；改用 `cmd /c "cargo check … > log 2>&1"` 再读 `$LASTEXITCODE` |
-| 用 PowerShell 数文件行数，结果比实际少 | Windows PowerShell 5.1 的 `Get-Content` 按 GBK 解码无 BOM 的 UTF-8，会丢行并产生乱码。用 `[System.IO.File]::ReadAllLines($p, [System.Text.UTF8Encoding]::new($false)).Count` |
-| PowerShell 里 `$bytes[16..19]` 读出的字节序是反的 | PowerShell 的数组切片对反向区间会倒序返回，`[16..19]` 拿到的是 big-endian。二进制解析用 `[BitConverter]`，别手工下标 |
-| **改了 `native/` 的头文件后 `cmake --build` 什么都不编，跑起来行为还是旧的** | 旧问题是 CMake 的 C++20 模块扫描（`cl /scanDependencies` + dyndep）在非英文 VS 上记不到依赖。根 `CMakeLists.txt` 已设 `CMAKE_CXX_SCAN_FOR_MODULES OFF` 改走经典 `/showIncludes`；验证办法：`ninja -C build/<preset> -t deps <某 .obj>` 应有非零 `#deps`。如果旧 build 目录仍是 `#deps 0`，删掉 `build/<preset>` 重新 configure（或先 `--clean-first` 编一次） |
-| `cargo check -p webgal-ink` 报 `LNK1104: 无法打开文件 target\debug\build\webgal-sentence-macro\…\webgal_sentence_macro-*.dll` | 这个 proc-macro DLL 被编辑器的 `rust-analyzer-proc-macro-srv` 进程加载着（不是编译错误）。结束那几个 `rust-analyzer-proc-macro-srv`（rust-analyzer 会自己重启它们）或稍后重试；别用并发跑两个 cargo 命令，那把锁也会由另一个 cargo 自己造成 |
-| playground 行为与源码不一致 | `pkg/` 是旧产物，重跑 `bun run build:wasm` |
-| `tauri build` 报 `Found version mismatched Tauri packages` | 前端包与 crate 的主次版本不一致，见第 3 节「Tauri 的前端包与 crate 必须同主次版本」 |
-| **任何构建报 "Tsconfig not found … editor/.svelte-kit/tsconfig.json"** | 说明有任务在转换 `editor/` 下的源码：`editor/tsconfig.json` 的 `extends` 指向 `svelte-kit sync` 的生成物，而只构建其它模块的任务里不会有它。**别从别的子模块 import `editor/src/**`**——Playground 曾经这么做，代价是 CI 里要放一个占位 tsconfig（已移除）。确实要共享，就把那份代码提成独立子模块 |
-| **ESLint 对全部文件报 `Unable to parse the specified 'tsconfig' file`** | 配置里开了 `parserOptions.project` 而它要读的 tsconfig 不存在。现在的 `editor/eslint.config.js` 刻意不开类型感知 lint，别再加回去（见第 2 节的分工说明） |
-| **Windows 上 `format-check` 报一大片文件不符合格式** | 本机 `core.autocrlf=true` 让工作树是 CRLF，而配置要求 LF。用 `git ls-files --eol <文件>` 看索引侧是否为 `i/lf`（是就没问题，Linux CI 检出的是 LF），或临时加 `--end-of-line auto` 复核内容 |
-
-更细的功能说明见 [README.md](README.md)、[docs/complete.md](docs/complete.md)、[docs/diagnose.md](docs/diagnose.md)、[docs/voice-guide.md](docs/voice-guide.md)。
+`crates/` 下的语言核心与服务多数没有标识，编辑器与视频导出几乎都有——**不要把标识加错地方，
+也不要删掉已有的标识**；在无标识的 crate 里新建文件照样要加。
