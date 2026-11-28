@@ -7126,74 +7126,219 @@ body.path-dragging * {
 }
 
 /*
- * 路线卡片: 每行最多 3 张, 每张"类型 | 位置 | 目标/操作"三列。
- * 卡片变窄后信息仍然完整, 只是少占横向空间。
+ * 路线轨道: 竖线 + 节点卡。线性剧情按执行顺序排成一条竖轨,
+ * `callScene` 的子场景节点通过 `--route-depth` 缩进, 返回处补「↩ 返回上层」。
  */
-.video-route-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 8px;
+.route-rail {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow: auto;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
 }
 
-.video-route-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 112px);
+.route-start,
+.route-terminal {
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--app-border);
-  border-radius: 6px;
+  min-width: 0;
+  padding: 6px 4px;
   font-size: 13px;
 }
 
-.video-route-kind {
-  padding: 1px 6px;
-  border: 1px solid var(--app-border);
-  border-radius: 4px;
-  background: var(--app-panel);
+.route-terminal {
   color: var(--app-muted);
-  font-size: 12px;
-  white-space: nowrap;
 }
 
-.video-route-detail {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.route-terminal-stopped {
+  color: #d18b00;
 }
 
-.video-route-control {
-  display: flex;
-  justify-content: flex-end;
-  min-width: 0;
+.route-dot,
+.route-terminal-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--app-accent);
+  border-radius: 50%;
+  background: var(--app-panel);
 }
 
-/* 下拉菜单要占满"操作"那一列, 不然同一列里宽窄不一 */
-.video-route-control .select {
-  flex: 1 1 auto;
-  min-width: 0;
+.route-terminal-dot {
+  border-color: var(--app-muted);
 }
 
-/* 非 choose 的路线项: 右侧是"目标 + 场景名"的胶囊, 不再用裸箭头文字 */
-.video-route-target {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-  color: var(--app-fg);
+.route-terminal-stopped .route-terminal-dot {
+  border-color: #d18b00;
 }
 
-.video-route-target-label {
+.route-start-label,
+.route-target-label {
   flex: 0 0 auto;
   color: var(--app-muted);
   font-size: 11px;
 }
 
-.video-route-target-name {
+.route-start-name,
+.route-target-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-stop-summary {
+  margin-left: auto;
+  color: #d18b00;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.route-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* 由组件通过内联 style 提供嵌套层级 */
+  margin-left: calc(var(--route-depth, 0) * 18px);
+}
+
+.route-connector {
+  width: 1px;
+  height: 10px;
+  margin-left: 13px;
+  background: var(--app-border);
+}
+
+.route-connector-stopped {
+  background: repeating-linear-gradient(to bottom, var(--app-border) 0 3px, transparent 3px 6px);
+}
+
+.route-node {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-panel);
+}
+
+.route-node-stopped {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.route-node-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.route-kind {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  color: var(--app-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.route-kind-callScene {
+  border-color: var(--app-accent);
+  color: var(--app-accent);
+}
+
+.route-location {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.route-stop-toggle {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.route-stop-toggle:hover {
+  background: var(--app-hover);
+  color: var(--app-fg);
+}
+
+.route-stop-toggle-active {
+  border-color: #d18b00;
+  color: #d18b00;
+}
+
+.route-target {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.route-branches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.route-branch {
+  padding: 3px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--app-fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.route-branch:hover {
+  background: var(--app-hover);
+}
+
+.route-branch-selected {
+  border-color: var(--app-accent);
+  background: color-mix(in srgb, var(--app-accent) 16%, transparent);
+  color: var(--app-accent);
+}
+
+.route-branch-stop {
+  color: var(--app-muted);
+}
+
+.route-return {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 2px 13px;
+  color: var(--app-muted);
+  font-size: 11px;
+}
+
+.route-return-line {
+  width: 1px;
+  height: 10px;
+  background: repeating-linear-gradient(to bottom, var(--app-border) 0 3px, transparent 3px 6px);
+}
+
+.route-return-label {
   white-space: nowrap;
 }
 

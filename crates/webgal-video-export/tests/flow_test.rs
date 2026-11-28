@@ -89,3 +89,33 @@ fn missing_label_is_rejected() {
     };
     assert!(compile_with(&project, &config, &policy, &start).is_err());
 }
+
+#[test]
+fn stop_at_call_scene_ends_plan_before_call() {
+    let project = fixture();
+    let mut config = ExportConfig::default();
+    config.stops.insert("start.txt:2".to_owned());
+    let policy = ChoicePolicy::new(&config.choices);
+    let plan = compile(&project, &config, &policy).expect("compile");
+    let text = text_of(&plan);
+    assert!(text.contains("开始"));
+    assert!(!text.contains("子场景"));
+    assert!(!text.contains("返回后"));
+}
+
+#[test]
+fn stop_at_change_scene_ends_plan_before_switch() {
+    let project = fixture();
+    let mut config = ExportConfig::default();
+    config.stops.insert("stop.txt:2".to_owned());
+    let policy = ChoicePolicy::new(&config.choices);
+    let start = StartOptions {
+        scene: Some("stop.txt".to_owned()),
+        label: None,
+    };
+    let plan = compile_with(&project, &config, &policy, &start).expect("compile");
+    let text = text_of(&plan);
+    assert!(text.contains("切换前"));
+    assert!(!text.contains("子场景"));
+    assert!(!text.contains("切换后"));
+}

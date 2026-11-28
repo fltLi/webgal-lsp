@@ -462,6 +462,8 @@ pub struct VideoExportOptions {
     pub ui_only: Option<bool>,
     pub stage_only: Option<bool>,
     pub selected: Option<std::collections::BTreeMap<String, usize>>,
+    /// 用户标记"在此停止"的 `scene:line` 列表; 只对 changeScene / callScene 生效。
+    pub stopped: Option<Vec<String>>,
     pub font_scale: Option<f32>,
     pub text_speed: Option<u8>,
     pub auto_speed: Option<u8>,
@@ -477,9 +479,11 @@ pub async fn video_route_preview(
     project_path: String,
     start_scene: String,
     selected: std::collections::BTreeMap<String, usize>,
+    stopped: Vec<String>,
 ) -> Result<webgal_video_export::api::RoutePreview, String> {
     tokio::task::spawn_blocking(move || {
-        route_preview(Path::new(&project_path), &start_scene, &selected)
+        let stopped = stopped.into_iter().collect();
+        route_preview(Path::new(&project_path), &start_scene, &selected, &stopped)
             .map_err(|error| error.to_string())
     })
     .await
@@ -573,6 +577,9 @@ fn build_export_options(
         }
         if let Some(selected) = config.selected {
             export_options.config.choices.overrides = selected;
+        }
+        if let Some(stopped) = config.stopped {
+            export_options.config.stops = stopped.into_iter().collect();
         }
     }
 

@@ -102,6 +102,7 @@ pub fn video_route_preview(
     _project_path: String,
     _start_scene: String,
     _selected: BTreeMap<String, usize>,
+    _stopped: Vec<String>,
 ) -> Result<serde_json::Value, String> {
     Err(UNSUPPORTED.to_owned())
 }

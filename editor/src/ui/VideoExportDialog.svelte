@@ -58,12 +58,14 @@
   import { numberedOutputName, outputNameForScene } from '../lib/video-output';
   import { formatBytes, preflightSummary } from '../lib/videoExportEstimate';
   import { summarizeWarnings, warningLocation } from '../lib/videoExportWarnings';
+  import { routeChainText, stopReasonLabel } from '../lib/videoRoute';
   import { actions, appStore } from '../state/store.svelte';
   import { presetWidth, resolutionOptions } from '../lib/video-preset';
   import AppDialog from './AppDialog.svelte';
   import Button from './Button.svelte';
   import Checkbox from './Checkbox.svelte';
   import Input from './Input.svelte';
+  import RouteRail from './RouteRail.svelte';
   import Select from './Select.svelte';
 
   let { onClose }: { onClose: () => void } = $props();
@@ -112,12 +114,6 @@
     { value: 'audio', label: '仅音频（WAV）' },
   ];
 
-  const KIND_LABELS: Record<string, string> = {
-    changeScene: '切换场景',
-    choose: '选项',
-    callScene: '调用场景',
-  };
-
   /* 上次使用的参数从用户设置恢复; 没有记录时用默认值。 */
   const stored = appStore.settings.videoExport;
   /* 抗锯齿档位在后端是字符串, 前端只收这几种。 */
@@ -133,6 +129,8 @@
   let routeComplete = $state(true);
   let routeStopReason = $state<string | null>(null);
   let selected = $state<Record<string, number>>({});
+  /** 用户标记「在此停止」的 `scene:line`；用普通对象而不是 Set（$state 不代理 Set）。 */
+  let stopped = $state<Record<string, boolean>>({});
   let phase = $state<'idle' | 'working' | 'done' | 'failed'>('idle');
   let errors = $state<string[]>([]);
   /** 编译期警告 (暂不支持的演出等); 预检与导出开始时都会刷新这一份。 */
@@ -305,19 +303,17 @@
   const fontScaleLabel = $derived(FONT_SCALE_OPTIONS.find((item) => item.value === fontScale)?.label ?? fontScale);
   /* 自动模式的摘要写清解析结果，避免“自动”变成一个黑盒。 */
 
-  /* 配置摘要里的路线: 只列场景, 按顺序用箭头连起来。 */
-  const routeChain = $derived.by(() => {
-    const names = [
-      startScene,
-      ...route.map((node) => node.target).filter((target): target is string => target !== null),
-    ];
-    return names.join(' → ');
-  });
+  /* 配置摘要里的路线: 只列场景, 按顺序用箭头连起来; 遇到「在此停止」就截断。 */
+  const routeChain = $derived(routeChainText(startScene, route));
 
-  /** 路线没走完时提前说明; 导出不会报错, 但会在这里停下。 */
+  /** 路线没走完时提前说明; 主动停止与被动停止用不同口气。 */
   const routeNotice = $derived.by(() => {
     if (routeComplete) return '';
-    const reason = routeStopReason ? `（${routeStopReason}）` : '';
+    const last = route[route.length - 1];
+    if (last?.stopped) {
+      return `已在 ${last.scene}:${last.line} 处停止：之后的剧情不会导出。`;
+    }
+    const reason = routeStopReason ? `（${stopReasonLabel(routeStopReason)}）` : '';
     return `路线没有走完${reason}：导出会在这里停止。`;
   });
 
@@ -326,6 +322,11 @@
     if (!preflight) return '';
     return preflightSummary(preflight.durationSeconds, preflight.estimatedBytes);
   });
+
+  /** 只把打开的「在此停止」标记交给后端。 */
+  function stoppedKeys(): string[] {
+    return Object.keys(stopped).filter((key) => stopped[key]);
+  }
 
   /** 设置页与导出提交共用同一份选项映射, 避免"预检看到的"和"真正导出的"对不上。 */
   function currentOptions(): VideoExportOptions {
@@ -347,6 +348,7 @@
       disableFilters: !enableFilters,
       fxaa,
       selected,
+      stopped: stoppedKeys(),
     };
   }
 
@@ -492,6 +494,7 @@
       defaultStartScene = info.startScene || 'start.txt';
       startScene = lockStartScene ? sceneForCurrentEditor(info.scenes, defaultStartScene) : defaultStartScene;
       selected = {};
+      stopped = {};
       if (info.stageWidth >= 64 && info.stageHeight >= 64) {
         stageWidth = info.stageWidth;
         stageHeight = info.stageHeight;
@@ -508,7 +511,7 @@
   async function refreshRoute(): Promise<void> {
     if (!projectPath) return;
     try {
-      const preview = await videoRoutePreview(projectPath, startScene, selected);
+      const preview = await videoRoutePreview(projectPath, startScene, selected, stoppedKeys());
       route = preview.nodes;
       routeComplete = preview.complete;
       routeStopReason = preview.stopReason;
@@ -520,8 +523,9 @@
   function changeStartScene(next: string): void {
     if (next === startScene) return;
     startScene = next;
-    // 换起始场景后, 旧的分支选择可能已经不存在了
+    // 换起始场景后, 旧的分支选择与停止标记可能已经不存在了
     selected = {};
+    stopped = {};
     void updateAutomaticOutputName(next);
     void refreshRoute();
   }
@@ -552,6 +556,16 @@
     } else {
       selected = { ...selected, [key]: Number(value) };
     }
+    void refreshRoute();
+  }
+
+  /** 在 `changeScene` / `callScene` 上标记「在此停止」；该语句不执行，路线到此结束。 */
+  function toggleStop(node: RouteNode): void {
+    const key = `${node.scene}:${node.line}`;
+    const next = { ...stopped };
+    if (next[key]) delete next[key];
+    else next[key] = true;
+    stopped = next;
     void refreshRoute();
   }
 
@@ -888,43 +902,14 @@
           </div>
         </div>
 
-        {#if route.length > 0}
-          <div class="video-route-list">
-            {#each route as node, index (index)}
-              <div class="video-route-row">
-                <span class="video-route-kind">{KIND_LABELS[node.kind] ?? node.kind}</span>
-                <span class="video-route-detail" title="{node.scene}:{node.line}">
-                  {node.scene}:{node.line}
-                </span>
-                <div class="video-route-control">
-                  {#if node.kind === 'choose'}
-                    <Select
-                      value={String(node.selected ?? -1)}
-                      options={[
-                        { value: '-1', label: '在此停止' },
-                        ...node.options.map((option, optionIndex) => ({
-                          value: String(optionIndex),
-                          label: option,
-                        })),
-                      ]}
-                      title="这一处选项导出的分支"
-                      onchange={(value) => chooseOption(node, value)}
-                    />
-                  {:else if node.target}
-                    <span class="video-route-target" title={node.target}>
-                      <span class="video-route-target-label">目标</span>
-                      <span class="video-route-target-name">{node.target}</span>
-                    </span>
-                  {:else}
-                    <span class="video-route-target">
-                      <span class="video-route-target-label">结束</span>
-                    </span>
-                  {/if}
-                </div>
-              </div>
-            {/each}
-          </div>
-        {/if}
+        <RouteRail
+          {startScene}
+          nodes={route}
+          complete={routeComplete}
+          stopReason={routeStopReason}
+          onChoose={chooseOption}
+          onToggleStop={toggleStop}
+        />
       </section>
 
       <section class="settings-group">

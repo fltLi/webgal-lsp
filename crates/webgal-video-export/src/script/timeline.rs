@@ -277,6 +277,16 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// 这条语句是否被用户标记为"在此停止"（键 `scene:line`, 行号从 1 开始）。
+    ///
+    /// 只由 `changeScene` / `callScene` 消费; 与 `api::route_preview` 共用同一份
+    /// 键格式, 避免预览和实导对不上。
+    fn stopped_here(&self, line: usize) -> bool {
+        self.config
+            .stops
+            .contains(&format!("{}:{line}", self.scene))
+    }
+
     /// 下一条语句至少要等到所有"阻塞自动播放"的演出结束。
     fn apply_blocking_deadline(&mut self) {
         let until = self.blocked_until.values().copied().max().unwrap_or(0);
@@ -427,10 +437,20 @@ impl<'a> Compiler<'a> {
                     self.choose(sentence, line)?;
                 }
                 Sentence::CallScene(sentence) => {
-                    self.call_scene(sentence)?;
+                    if self.stopped_here(line) {
+                        // 用户把这条语句标记为"在此停止": 计划在这里收尾, 不进入子场景。
+                        self.finished = true;
+                    } else {
+                        self.call_scene(sentence)?;
+                    }
                 }
                 Sentence::ChangeScene(sentence) => {
-                    self.change_scene(sentence)?;
+                    if self.stopped_here(line) {
+                        // 同上: 不切场景, 也不触发 clear_blocking。
+                        self.finished = true;
+                    } else {
+                        self.change_scene(sentence)?;
+                    }
                 }
                 Sentence::JumpLabel(sentence) => {
                     self.jump_label(&sentence.label)?;

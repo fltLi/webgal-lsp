@@ -92,7 +92,12 @@ export interface RouteNode {
   target: string | null;
   options: string[];
   selected: number | null;
+  /** choose 未选择时为 true；路线会在这里停止。 */
   blocked: boolean;
+  /** callScene 的嵌套层级，顶层为 0。 */
+  depth: number;
+  /** 用户把这条语句标记为「在此停止」；语句本身不执行。 */
+  stopped: boolean;
 }
 
 export interface RoutePreview {
@@ -115,6 +120,8 @@ export interface VideoExportOptions {
   uiOnly?: boolean;
   stageOnly?: boolean;
   selected?: Record<string, number>;
+  /** 用户标记「在此停止」的 `scene:line` 列表；只对 changeScene / callScene 生效。 */
+  stopped?: string[];
   fontScale?: number;
   textSpeed?: number;
   autoSpeed?: number;
@@ -147,12 +154,14 @@ export function exportVideo(
 export function videoRoutePreview(
   projectPath: string,
   startScene: string,
-  selected: Record<string, number>
+  selected: Record<string, number>,
+  stopped: string[] = []
 ): Promise<RoutePreview> {
   return invoke<RoutePreview>('video_route_preview', {
     projectPath,
     startScene,
     selected,
+    stopped,
   });
 }
 

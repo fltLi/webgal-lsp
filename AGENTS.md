@@ -299,6 +299,11 @@ CMakeLists.txt / CMakePresets.json / vcpkg.json  原生代码 workspace 入口 (
   会被跳过，并通过 `plan.warnings`（`WG_LIVE2D_MOTION` / `WG_LIVE2D_EXPRESSION`）提示；
   脚本写了**从未登记**的名字仍然报错。计划期预检在 `crates/webgal-video-export/src/script/live2d.rs`，
   运行期跳过在 `native/.../live2d/model.cpp`。
+- **路线预览与实导必须共用同一套遍历**：`api::route_preview` 要跟着
+  `script::timeline::Compiler::run` 走（`callScene` 压栈、`return` 弹栈、`jumpLabel`），否则
+  「预览的路线」会和实际导出的路线漂移。分支选择键与「在此停止」键都是 `scene:line`；停止标记经
+  `ExportConfig.stops` 同时进入预检和导出，改遍历规则时
+  `crates/webgal-video-export/tests/route_test.rs` 与 `tests/flow_test.rs` 要一起补。
 
 ## 4. 语言服务接入（Ink 侧最容易踩的地方）
 

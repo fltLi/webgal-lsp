@@ -1,0 +1,2 @@
+:被调用;
+changeScene:inner.txt;

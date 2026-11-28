@@ -122,6 +122,10 @@ pub struct RouteNode {
     pub options: Vec<String>,
     pub selected: Option<usize>,
     pub blocked: bool,
+    /// `callScene` 的嵌套层级；顶层节点为 0, 进入被调用场景后 +1。
+    pub depth: usize,
+    /// 用户把这条语句标记为"在此停止"；路线会在它这里结束, 语句本身不执行。
+    pub stopped: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -132,35 +136,70 @@ pub struct RoutePreview {
     pub stop_reason: Option<String>,
 }
 
-/// 预览从 start_scene 出发的路线；selected 键为 `scene:line`。
-/// 未配置的 choose 会生成 blocked 节点并停止；callScene 只记录，不展开。
+/// 路线预览的节点上限；`callScene` 展开后可能扫到很长的主线。
+const MAX_ROUTE_NODES: usize = 2000;
+/// 遍历语句的上限；只作为死循环兜底, 正常项目远达不到。
+const MAX_ROUTE_STEPS: usize = 200_000;
+
+/// 预览从 start_scene 出发的路线；selected 键为 `scene:line`, stopped 键同样为
+/// `scene:line`。
+///
+/// 遍历规则必须与 `script::timeline::Compiler::run` 保持一致（包括 `callScene`
+/// 压栈、`return` 弹栈与 `jumpLabel`），否则"预览的路线"和"实际导出的路线"会再次
+/// 漂移。已知差异: 这里不求值 `-when` 条件, 条件为假的语句仍会出现在预览里。
+///
+/// 未配置的 choose 会生成 blocked 节点并停止；`stopped` 里的 `changeScene` /
+/// `callScene` 会生成 stopped 节点并停止（该语句不执行）。
 pub fn route_preview(
     project_root: &Path,
     start_scene: &str,
     selected: &std::collections::BTreeMap<String, usize>,
+    stopped: &std::collections::BTreeSet<String>,
 ) -> Result<RoutePreview> {
     use webgal_language_core::sentence::Sentence;
     let project = Project::open(project_root)?;
     let mut scene_name = start_scene.to_owned();
     let mut line = 0usize;
+    let mut stack: Vec<(String, usize)> = Vec::new();
+    let mut depth = 0usize;
     let mut nodes = Vec::new();
     let mut complete = false;
     let mut stop_reason = None;
-    for _ in 0..512 {
+    let mut visited = std::collections::HashSet::new();
+    for _ in 0..MAX_ROUTE_STEPS {
+        if nodes.len() >= MAX_ROUTE_NODES {
+            stop_reason = Some("路线过长".to_owned());
+            break;
+        }
         let Some(entry) = project.scene(&scene_name) else {
             stop_reason = Some(format!("场景不存在: {scene_name}"));
             break;
         };
         let sentences = entry.sentence_list()?;
         if line >= sentences.len() {
-            complete = true;
-            break;
+            match stack.pop() {
+                Some((scene, next_line)) => {
+                    scene_name = scene;
+                    line = next_line;
+                    depth = depth.saturating_sub(1);
+                    continue;
+                }
+                None => {
+                    complete = true;
+                    break;
+                }
+            }
         }
         let info = &sentences[line];
         let line_number = line + 1;
+        // 与 timeline 的循环检测同口径: 同一 (场景, 行, 栈深) 再次出现就是环。
+        if !visited.insert((scene_name.clone(), line, stack.len())) {
+            stop_reason = Some(format!("检测到循环: {scene_name}:{line_number}"));
+            break;
+        }
+        let key = format!("{scene_name}:{line_number}");
         match &info.sentence {
             Sentence::Choose(choose) => {
-                let key = format!("{scene_name}:{line_number}");
                 let selection = selected
                     .get(&key)
                     .copied()
@@ -182,6 +221,8 @@ pub fn route_preview(
                     options,
                     selected: selection,
                     blocked,
+                    depth,
+                    stopped: false,
                 });
                 if blocked {
                     stop_reason = Some("choose".to_owned());
@@ -193,13 +234,21 @@ pub fn route_preview(
                             scene_name = target;
                             line = 0;
                         } else {
-                            line = label_line(entry, &target)?.unwrap_or(line + 1);
+                            match label_line(entry, &target)? {
+                                Some(index) => line = index,
+                                None => {
+                                    stop_reason =
+                                        Some(format!("标签不存在: {target} ({scene_name})"));
+                                    break;
+                                }
+                            }
                         }
                     }
                     None => line += 1,
                 }
             }
             Sentence::ChangeScene(change) => {
+                let is_stopped = stopped.contains(&key);
                 nodes.push(RouteNode {
                     kind: "changeScene".to_owned(),
                     scene: scene_name.clone(),
@@ -208,11 +257,22 @@ pub fn route_preview(
                     options: Vec::new(),
                     selected: None,
                     blocked: false,
+                    depth,
+                    stopped: is_stopped,
                 });
+                if is_stopped {
+                    stop_reason = Some("changeScene".to_owned());
+                    break;
+                }
+                if project.scene(&change.scene).is_none() {
+                    stop_reason = Some(format!("场景不存在: {}", change.scene));
+                    break;
+                }
                 scene_name = change.scene.clone();
                 line = 0;
             }
             Sentence::CallScene(call) => {
+                let is_stopped = stopped.contains(&key);
                 nodes.push(RouteNode {
                     kind: "callScene".to_owned(),
                     scene: scene_name.clone(),
@@ -221,15 +281,49 @@ pub fn route_preview(
                     options: Vec::new(),
                     selected: None,
                     blocked: false,
+                    depth,
+                    stopped: is_stopped,
                 });
-                line += 1;
+                if is_stopped {
+                    stop_reason = Some("callScene".to_owned());
+                    break;
+                }
+                if project.scene(&call.scene).is_none() {
+                    stop_reason = Some(format!("场景不存在: {}", call.scene));
+                    break;
+                }
+                stack.push((scene_name.clone(), line + 1));
+                scene_name = call.scene.clone();
+                line = 0;
+                depth += 1;
             }
+            Sentence::JumpLabel(jump) => match label_line(entry, &jump.label)? {
+                Some(index) => line = index,
+                None => {
+                    stop_reason = Some(format!("标签不存在: {} ({scene_name})", jump.label));
+                    break;
+                }
+            },
+            Sentence::Return(_) => match stack.pop() {
+                Some((scene, next_line)) => {
+                    scene_name = scene;
+                    line = next_line;
+                    depth = depth.saturating_sub(1);
+                }
+                None => {
+                    complete = true;
+                    break;
+                }
+            },
             Sentence::End(_) => {
                 complete = true;
                 break;
             }
             _ => line += 1,
         }
+    }
+    if stop_reason.is_none() && !complete {
+        stop_reason = Some("路线过长".to_owned());
     }
     Ok(RoutePreview {
         nodes,

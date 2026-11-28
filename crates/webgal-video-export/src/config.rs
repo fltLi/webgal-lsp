@@ -39,6 +39,11 @@ pub struct ExportConfig {
     pub figure_side: FigureSideMode,
     /// 关闭舞台滤镜（倒角/泛光）。
     pub disable_filters: bool,
+    /// 用户标记"在此停止"的语句, 键为 `scene:line`。
+    ///
+    /// 目前只对 `changeScene` / `callScene` 生效: 命中时计划在该语句处收尾,
+    /// 语句本身不执行。与 `choices.overrides` 一样属于单次导出的路线选择。
+    pub stops: std::collections::BTreeSet<String>,
 }
 
 impl Default for ExportConfig {
@@ -55,6 +60,7 @@ impl Default for ExportConfig {
             playback_speed: 1.0,
             figure_side: FigureSideMode::default(),
             disable_filters: false,
+            stops: std::collections::BTreeSet::new(),
         }
     }
 }
