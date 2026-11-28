@@ -321,6 +321,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # build.rs 用 Ninja 生成器跑 CMake, 需要 cl 在 PATH 里; 镜像默认只装了 VS, 不导出编译环境。
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
