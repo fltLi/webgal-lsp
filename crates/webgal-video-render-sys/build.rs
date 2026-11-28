@@ -2,7 +2,10 @@
 
 //! 构建 `native/webgal-video-render` 并把它静态链接进当前 Rust 目标。
 //!
-//! C++ 侧只有 Windows 实现: 其他平台留空 crate。
+//! 顺序固定为四步: 配置 (生成器 / vcpkg / CRT) → 构建静态库 → 在 CMake 构建树里定位
+//! `webgal-video-render.lib` → 声明链接参数 (库搜索路径、系统库、Vulkan 延迟加载)。
+//!
+//! C++ 侧只有 Windows 实现: 其他平台留空 crate, 本脚本直接返回。
 
 use std::{
     path::{Path, PathBuf},
@@ -28,6 +31,8 @@ fn main() {
         .to_path_buf();
     let out_dir = PathBuf::from(env_or_panic("OUT_DIR"));
 
+    // 变更检测: 逐个文件声明, 而不是只声明目录, 保证 C++ 源码与 CMake 脚本的改动
+    // 都会触发重新配置/编译 (原因见 `print_rerun_if_changed` 的注释)。
     for relative in [
         "CMakeLists.txt",
         "vcpkg.json",
@@ -56,10 +61,13 @@ fn main() {
     };
     let build_dir = out_dir.join("cmake");
 
+    // ---- 配置 ----
     configure(&workspace_root, &build_dir, config);
+    // ---- 构建 ----
     build(&build_dir, config);
-
+    // ---- 定位产物 ----
     let lib_dir = find_library(&build_dir, config);
+    // ---- 声明链接 ----
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
     println!("cargo:rustc-link-lib=static={LIB_NAME}");
 
@@ -95,8 +103,8 @@ fn env_or_panic(name: &str) -> String {
 
 /// 逐个文件声明 `rerun-if-changed`。
 ///
-/// 只对目录声明时 Cargo 看的是目录本身的 mtime；修改目录里的文件不会触发重编译，
-/// C++ 改动会被静默跳过（表现为改了 `audio.cpp` 却仍链接旧库）。
+/// 只对目录声明时 Cargo 看的是目录本身的 mtime; 修改目录里的文件不会触发重编译,
+/// C++ 改动会被静默跳过 (表现为改了 `audio.cpp` 却仍链接旧库)。
 fn print_rerun_if_changed(path: &Path) {
     if path.is_dir() {
         if let Ok(entries) = std::fs::read_dir(path) {
@@ -128,8 +136,8 @@ fn configure(workspace_root: &Path, build_dir: &Path, config: &str) {
             workspace_root.join("build/vcpkg_installed").display()
         ));
 
-    // 新构建树优先用 Ninja（与 CMakePresets 一致）：并行编译，而且头文件依赖正确。
-    // 已有 CMakeCache 时不换生成器，否则 CMake 会报 generator mismatch；显式设置
+    // 新构建树优先用 Ninja (与 CMakePresets 一致): 并行编译, 而且头文件依赖正确。
+    // 已有 CMakeCache 时不换生成器, 否则 CMake 会报 generator mismatch; 显式设置
     // `CMAKE_GENERATOR` 时尊重用户选择。
     if !build_dir.join("CMakeCache.txt").exists()
         && std::env::var_os("CMAKE_GENERATOR").is_none()

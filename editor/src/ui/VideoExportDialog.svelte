@@ -3,28 +3,15 @@
 <!--
   视频导出对话框。
 
-  表单**复用** `ui/` 里的既有控件 (`Input` / `Select` / `Checkbox` / `Button`) 与 `styles.css`
-  的 `.settings-*` 规则, 结构跟设置对话框、快照对话框一致: `.settings-group` + `.settings-field`
-  + `.settings-label`。不要在这里自绘 input / checkbox —— 原生控件不参与主题, 会出现"右边浮着一个
-  小方块"的那种观感。
+  表单复用 `ui/` 既有控件与 `styles.css` 的 `.settings-*` 类, 结构对齐设置/快照对话框; 不要自绘
+  input / checkbox (原生控件不参与主题)。参数按「输出 → 路线 → 画面 → 演出」分组, 开关一律用
+  肯定式, 否定语义只在 `lib/videoExportForm.ts` 里翻译; 两个速度与 WebGAL 一致, 默认 12 / 24。
 
-  参数分四组, 对应"输出 → 路线 → 画面 → 演出"的心智模型:
-  - 画面 = 视频编码参数 (分辨率 / 帧率 / 码率 / 编码);
-  - 演出 = 字号、两个速度、导出内容、背景/语音音量、立绘方位判定、滤镜与图层开关。
-  开关一律用肯定式 (勾选 = 有), 否定语义只在提交时翻译成后端字段
-  (`audioOnly` / `disableFilters` / `uiOnly` / `stageOnly`)。
-  两个速度的语义与 WebGAL 一致 (0..100, 越大越快), 默认 12 / 24。
+  错误/警告由顶部状态条承载: 预检失败进红色条并静默重试, 非阻断警告折叠成琥珀色条,
+  字段问题就地贴在控件下方, footer 常驻问题摘要。
 
-  错误/警告**不再堆在表单末尾**: 预检失败进顶部红色状态条并自动重试,
-  主按钮同时变成警告色的「仍然导出」; 非阻断警告默认折叠成一条琥珀色状态条,
-  字段问题就地贴在控件下方, 底部用 `footerLeading` 常驻「N 个问题需要处理 / N 处警告 / 预检通过」。
-
-  导出开始后对话框**不关闭、也不回到表单**: 左列实时显示渲染器推来的预览帧与进度,
-  右列保留本次导出的参数摘要; 底部按钮变成"取消"。完成/失败后仍停在这一屏;
-  完成后预览位置换成成片播放器 (WAV 用 audio 控件), 底部多一个"删除文件"
-  (移到系统回收站, 删完退回设置页), 方便删掉参数不对的产物重导。
-
-  组件相关 (Live2D Core 导入) **不在这里**: 它是全局设置, 放在「设置 → 渲染 → 视频导出」。
+  导出中对话框不关闭: 左列预览帧与进度、右列参数摘要, 底部按钮变「取消」; 完成后播放成片
+  (WAV 用 audio 控件), 可把产物移到回收站后重导。Live2D Core 导入在「设置 → 渲染」里。
 
   ⚠️ 不带 `<style>` 块 —— 类名来自全局 `styles.css`。
 -->
@@ -63,6 +50,13 @@
   import { formatBytes, preflightSummary } from '../lib/videoExportEstimate';
   import { summarizeWarnings, warningLocation } from '../lib/videoExportWarnings';
   import { deriveExportIssues } from '../lib/videoExportIssues';
+  import {
+    buildExportOptions,
+    buildExportPreferences,
+    normalizedFps,
+    type ExportFormValues,
+    type FxaaMode,
+  } from '../lib/videoExportForm';
   import { routeChainText, stopReasonLabel } from '../lib/videoRoute';
   import type { VideoExportPreferences } from '../lib/settings';
   import { actions, appStore } from '../state/store.svelte';
@@ -107,14 +101,6 @@
     { value: '1.15', label: '大' },
   ];
 
-  /**
-   * `changeFigure` 的立绘身份判定。
-   *
-   * 勾选 = 位置（含默认居中）也参与身份判定，省略位置等于换了一个基准；
-   * 不勾选 = 只看图片/模型地址，省略位置沿用上一次的方位。
-   */
-
-  /** 导出内容用一个下拉表达, 取代原来的两个独立勾选框。 */
   const CONTENT_OPTIONS = [
     { value: 'video-audio', label: '视频 + 音频' },
     { value: 'video', label: '仅视频画面' },
@@ -123,8 +109,6 @@
 
   /* 上次使用的参数从用户设置恢复; 没有记录时用默认值。 */
   const stored = appStore.settings.videoExport;
-  /* 抗锯齿档位在后端是字符串, 前端只收这几种。 */
-  type FxaaMode = 'off' | 'standard' | 'fast' | 'ssaa2' | 'msaa4' | 'smaa';
 
   let scenes = $state<string[]>([]);
   let startScene = $state('start.txt');
@@ -132,24 +116,24 @@
   let lockStartScene = $state(stored.lockStartScene);
   let status = $state<VideoExportStatus | null>(null);
   let route = $state<RouteNode[]>([]);
-  /** 路线是否走到终点；没走完时导出会在 stopReason 处停下，点导出前就该告诉用户。 */
+  /** 路线是否走到终点; 没走完时导出会在 stopReason 处停下, 点导出前就该告诉用户。 */
   let routeComplete = $state(true);
   let routeStopReason = $state<string | null>(null);
   let selected = $state<Record<string, number>>({});
-  /** 用户标记「在此停止」的 `scene:line`；用普通对象而不是 Set（$state 不代理 Set）。 */
+  /** 用户标记「在此停止」的 `scene:line`; 用普通对象而不是 Set ($state 不代理 Set)。 */
   let stopped = $state<Record<string, boolean>>({});
   let phase = $state<'idle' | 'working' | 'done' | 'failed'>('idle');
   /** 导出失败时展示在失败页的错误。 */
   let exportErrors = $state<string[]>([]);
-  /** 操作失败（选目录 / 开日志 / 删除产物等），不阻止导出。 */
+  /** 操作失败 (选目录 / 开日志 / 删除产物等), 不阻止导出。 */
   let operationErrors = $state<string[]>([]);
-  /** 项目信息是否已读完；未读完时不显示字段级错误，避免自动填名前的闪烁。 */
+  /** 项目信息是否已读完; 未读完时不显示字段级错误, 避免自动填名前的闪烁。 */
   let formReady = $state(false);
   let warningsOpen = $state(false);
   let operationsOpen = $state(false);
-  /** 预检重试令牌；自动重试时自增，让预检 effect 重新排队。 */
+  /** 预检重试令牌; 自动重试时自增, 让预检 effect 重新排队。 */
   let preflightRetry = $state(0);
-  /** 顶部状态条容器：footer 的问题摘要点击后滚回去。 */
+  /** 顶部状态条容器: footer 的问题摘要点击后滚回去。 */
   let issuesEl = $state<HTMLDivElement | null>(null);
   /** 编译期警告 (暂不支持的演出等); 预检与导出开始时都会刷新这一份。 */
   let warnings = $state<VideoExportWarning[]>([]);
@@ -190,8 +174,6 @@
 
   /* 输出内容: 一个下拉同时决定视频轨、音频轨和产物扩展名。 */
   let contentMode = $state(stored.content);
-  const exportVideoClip = $derived(contentMode !== 'audio');
-  const includeAudio = $derived(contentMode !== 'video');
   let enableFilters = $state(stored.enableFilters);
   let fxaa = $state<FxaaMode>(stored.fxaa as FxaaMode);
   let includeStage = $state(stored.includeStage);
@@ -221,7 +203,7 @@
   let cancelRequested = $state(false);
   let resultPath = $state('');
 
-  /* 导出完成后，预览位置变成成片播放器；WAV 用 audio 控件。
+  /* 导出完成后, 预览位置变成成片播放器; WAV 用 audio 控件。
      URL 带上导出时间做缓存破坏: 同一个路径先删后重导时, WebView2 可能仍按旧 URL
      命中缓存, 表现就是"新片子点播放没反应"。 */
   const playbackUrl = $derived(
@@ -238,7 +220,7 @@
     return preflightSummary(preflight.durationSeconds, preflight.estimatedBytes);
   });
 
-  /** 设置页的问题摘要：字段 / 预检 / 警告 / 操作失败分开统计。 */
+  /** 设置页的问题摘要: 字段 / 预检 / 警告 / 操作失败分开统计。 */
   const issues = $derived(
     deriveExportIssues({
       supported: status?.supported === true,
@@ -254,14 +236,14 @@
     })
   );
   const canExport = $derived(!busy && issues.ready);
-  /** 预检失败时只有字段都填好才允许「仍然导出」；字段问题不绕过。 */
+  /** 预检失败时只有字段都填好才允许「仍然导出」; 字段问题不绕过。 */
   const fieldsReady = $derived(!issues.fields.directory && !issues.fields.name && !issues.fields.layers);
   const canOverride = $derived(Boolean(status?.supported) && formReady && fieldsReady && !busy);
   const primaryEnabled = $derived(preflightError ? canOverride : canExport);
-  /** 顶部是否真的有状态条；字段问题只走内联，不算。 */
+  /** 顶部是否真的有状态条; 字段问题只走内联, 不算。 */
   const hasBanners = $derived(issues.blocking.length > 0 || warnings.length > 0 || operationErrors.length > 0);
 
-  /** 主按钮禁用时给一条可读原因，别让用户对着灰按钮猜。 */
+  /** 主按钮禁用时给一条可读原因, 别让用户对着灰按钮猜。 */
   const exportDisabledReason = $derived.by(() => {
     if (!status) return formReady ? '无法读取项目信息' : '正在读取项目信息…';
     if (!status.supported) return '当前构建不支持视频导出';
@@ -273,7 +255,7 @@
     return undefined;
   });
 
-  /** 警告详情：与旧的列表同一套切片，只是改成状态条里的纯文本条目。 */
+  /** 警告详情: 摘要切片与「另有 N 处」提示串成状态条里的纯文本条目。 */
   const warningDetails = $derived.by(() =>
     warningSummary.shown
       .map((warning) => {
@@ -307,7 +289,7 @@
     return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
   }
   const elapsedText = $derived(formatDuration(elapsedSeconds));
-  const targetFps = $derived(Math.max(1, Math.round(clampNumber(fpsText, 30, 1, 120))));
+  const targetFps = $derived(normalizedFps(fpsText));
   /** 视频时间进度: 按目标帧率把帧号换算成播放时间。 */
   const timeProgressText = $derived.by(() => {
     if (progressTotal <= 0 || contentMode === 'audio') return '';
@@ -323,7 +305,7 @@
     const remaining = (Math.max(0, progressTotal - progressCurrent) / progressCurrent) * elapsedSeconds;
     return `剩余约 ${formatDuration(remaining)}`;
   });
-  /** 阶段名：进度条上的文案不再从头到尾都是"正在渲染"。 */
+  /** 阶段名: 进度条按阶段显示, 而不是一直写「正在渲染」。 */
   const phaseText = $derived.by(() => {
     if (phase === 'done') return '导出完成';
     if (phase === 'failed') return '导出失败';
@@ -342,7 +324,7 @@
         return '正在渲染';
     }
   });
-  /** 计划/初始化/封装没有帧进度，进度条用不确定态。 */
+  /** 计划/初始化/封装没有帧进度, 进度条用不确定态。 */
   const indeterminate = $derived(phase === 'working' && ['plan', 'init', 'finalize'].includes(progressPhase));
   const bitrateLabel = $derived(BITRATE_OPTIONS.find((item) => item.value === bitrate)?.label ?? bitrate);
   /** 实测码率与产物大小: 只在拿到导出结果之后显示。 */
@@ -369,7 +351,6 @@
     return layers.join(' + ') || '无';
   });
   const fontScaleLabel = $derived(FONT_SCALE_OPTIONS.find((item) => item.value === fontScale)?.label ?? fontScale);
-  /* 自动模式的摘要写清解析结果，避免“自动”变成一个黑盒。 */
 
   /* 配置摘要里的路线: 只列场景, 按顺序用箭头连起来; 遇到「在此停止」就截断。 */
   const routeChain = $derived(routeChainText(startScene, route));
@@ -390,57 +371,41 @@
     return Object.keys(stopped).filter((key) => stopped[key]);
   }
 
-  /** 追加一条操作失败；同一条文案不重复堆叠。 */
+  /** 追加一条操作失败; 同一条文案不重复堆叠。 */
   function pushOperationError(message: string): void {
     if (!message || operationErrors.includes(message)) return;
     operationErrors = [...operationErrors, message];
   }
 
-  /** 设置页与导出提交共用同一份选项映射, 避免"预检看到的"和"真正导出的"对不上。 */
-  function currentOptions(): VideoExportOptions {
+  /** 表单里参与参数计算的字段; 只读一遍, 供选项与持久化两份快照复用。 */
+  function formValues(): ExportFormValues {
     return {
-      resolution: Number(resolution),
-      fps: Math.round(clampNumber(fpsText, 30, 1, 120)),
-      bitrateKbps: Number(bitrate),
+      resolution,
+      fpsText,
+      bitrate,
       encoder,
-      fontScale: Number(fontScale),
-      autoSpeed: Math.round(clampNumber(autoSpeedText, 12, 0, 100)),
-      textSpeed: Math.round(clampNumber(textSpeedText, 24, 0, 100)),
-      figureSide: figureSideModern ? 'modern' : 'legacy',
-      audioOnly: !exportVideoClip,
-      includeAudio,
-      bgmVolume: Math.round(clampNumber(bgmVolumeText, 25, 0, 100)),
-      vocalVolume: Math.round(clampNumber(vocalVolumeText, 100, 0, 100)),
-      uiOnly: !includeStage,
-      stageOnly: !includeUi,
-      disableFilters: !enableFilters,
+      fontScale,
+      autoSpeedText,
+      textSpeedText,
+      bgmVolumeText,
+      vocalVolumeText,
+      figureSideModern,
+      contentMode,
+      includeStage,
+      includeUi,
+      enableFilters,
       fxaa,
-      selected,
-      stopped: stoppedKeys(),
     };
   }
 
-  /** 当前对话框里的导出参数快照；设置落盘与预检/导出共用这一份口径。 */
+  /** 预检与导出提交共用同一份选项映射, 避免"预检看到的"和"真正导出的"对不上。 */
+  function currentOptions(): VideoExportOptions {
+    return buildExportOptions(formValues(), { selected, stopped: stoppedKeys() });
+  }
+
+  /** 当前对话框里的导出参数快照; 设置落盘用这一份口径。 */
   function currentPreferences(): VideoExportPreferences {
-    return {
-      resolution,
-      fps: String(Math.round(clampNumber(fpsText, 30, 1, 120))),
-      bitrate,
-      encoder,
-      content: contentMode,
-      bgmVolume: String(Math.round(clampNumber(bgmVolumeText, 25, 0, 100))),
-      vocalVolume: String(Math.round(clampNumber(vocalVolumeText, 100, 0, 100))),
-      fontScale,
-      autoSpeed: String(Math.round(clampNumber(autoSpeedText, 12, 0, 100))),
-      textSpeed: String(Math.round(clampNumber(textSpeedText, 24, 0, 100))),
-      figureSide: figureSideModern ? 'modern' : 'legacy',
-      enableFilters,
-      includeStage,
-      includeUi,
-      fxaa,
-      lockStartScene,
-      outputDirectory: outputDirectory.trim(),
-    };
+    return buildExportPreferences(formValues(), { lockStartScene, outputDirectory });
   }
 
   /**
@@ -506,7 +471,7 @@
   });
 
   /*
-   * 预检失败后静默重试：固定 2s 间隔，不做退避，也不在界面上提示。
+   * 预检失败后静默重试: 固定 2s 间隔, 不做退避, 也不在界面上提示。
    * 成功、进入导出或关闭对话框时停。
    */
   $effect(() => {
@@ -522,7 +487,7 @@
     let disposed = false;
     // 应用窗口关闭时 Svelte 的 onDestroy 不一定来得及跑; pagehide 是最后一道兜底。
     window.addEventListener('pagehide', flushPreferences);
-    /** 组件在 `listen()` 返回前卸载时立即退订，避免监听器泄漏到全局事件总线。 */
+    /** 组件在 `listen()` 返回前卸载时立即退订, 避免监听器泄漏到全局事件总线。 */
     const keep = async (pending: Promise<UnlistenFn>): Promise<void> => {
       try {
         const unlisten = await pending;
@@ -584,7 +549,7 @@
     };
   });
 
-  /* 只在导出中每秒刷新一次“已用时间”；空闲时不要整屏重渲染。 */
+  /* 导出中每 500ms 让「已用时间」重算一次; 空闲时不要整屏重渲染。 */
   $effect(() => {
     if (phase !== 'working') return;
     const id = setInterval(() => {
@@ -669,7 +634,7 @@
     void refreshRoute();
   }
 
-  /** 在 `changeScene` / `callScene` 上标记「在此停止」；该语句不执行，路线到此结束。 */
+  /** 在 `changeScene` / `callScene` 上标记「在此停止」; 该语句不执行, 路线到此结束。 */
   function toggleStop(node: RouteNode): void {
     const key = `${node.scene}:${node.line}`;
     const next = { ...stopped };
@@ -746,13 +711,6 @@
     void checkOutputName(false);
   }
 
-  /** 把草稿文本夹到 [min, max]; 非法值退回 fallback。 */
-  function clampNumber(text: string, fallback: number, min: number, max: number): number {
-    const value = Number(text);
-    if (!Number.isFinite(value)) return fallback;
-    return Math.min(max, Math.max(min, value));
-  }
-
   async function run(ignorePreflight = false): Promise<void> {
     const source = projectPath;
     const target = output.trim();
@@ -811,7 +769,7 @@
     }
   }
 
-  /** 取（或重新取）导出日志路径。 */
+  /** 取 (或重新取) 导出日志路径。 */
   async function refreshLogPath(): Promise<void> {
     try {
       logPath = (await videoExportLogPath()) ?? '';
@@ -820,7 +778,7 @@
     }
   }
 
-  /** 在文件管理器里选中本次导出的日志；失败页的排障入口。 */
+  /** 在文件管理器里选中本次导出的日志; 失败页的排障入口。 */
   async function openLog(): Promise<void> {
     if (!logPath) await refreshLogPath();
     if (!logPath) {

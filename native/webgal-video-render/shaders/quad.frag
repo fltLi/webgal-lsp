@@ -6,6 +6,16 @@
 //
 // 滤镜 (颜色调整/模糊/泛光/倒角) 不在这里做, 而是先渲染进离屏层再由 `filter.frag`
 // 的滤镜链执行 —— 见 renderer.cpp 的 build_filter_chain。
+//
+// 输入: set 0 binding 0 = 主贴图, binding 1 = Live2D mask (R8 覆盖率)。
+// push constant 与 `quad.vert` 共用同一块 (128 字节), 片元阶段只读其中这几项:
+//   tint.rgb / tint.a   填充色与 alpha; tint.a < 0 表示只写 stencil 的 mask fill pass
+//   adjust.x            1 = 贴图是 R8 覆盖率 (文字图集), alpha 只取 R 通道
+//   adjust.y / fx       圆角边框宽度与颜色 (导出像素; 宽度 0 表示不画)
+//   mask.x / mask.y     裁切开关 / 反向裁切; mask.zw 是舞台尺寸
+//   mask_transform.w    > 1.5 时输出预乘 alpha, 表示"画进立绘层"
+//   multiply.rgb / screen.rgb  引擎的 multiply / screen 混合因子
+//   shape.x / shape.yz  圆角半径与矩形宽高, 用来算圆角 SDF
 layout(set = 0, binding = 0) uniform sampler2D in_texture;
 layout(set = 0, binding = 1) uniform sampler2D in_mask;
 

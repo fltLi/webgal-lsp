@@ -19,7 +19,7 @@ export function presetWidth(height: number, stageWidth: number, stageHeight: num
 /** 对话框里的五档高度。 */
 export const RESOLUTION_HEIGHTS = [480, 720, 1080, 1440, 2160] as const;
 
-/** 生成 `720p（1280 × 720）` 这样的选项标签。 */
+/** 生成 `720p (1280 × 720)` 这样的选项标签。 */
 export function resolutionOptions(stageWidth: number, stageHeight: number): Array<{ value: string; label: string }> {
   return RESOLUTION_HEIGHTS.map((height) => ({
     value: String(height),

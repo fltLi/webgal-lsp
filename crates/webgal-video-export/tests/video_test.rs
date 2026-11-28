@@ -2,7 +2,7 @@
 
 #![cfg(windows)]
 
-//! `playVideo` 通过 C++ 渲染器的 Media Foundation 探测时长，
+//! `playVideo` 通过 C++ 渲染器的 Media Foundation 探测时长,
 //! 并把后续语句排到视频结束之后。
 
 use std::fs;
@@ -45,7 +45,7 @@ fn play_video_advances_the_timeline_and_adds_its_audio() {
     assert_eq!(plan.videos[0].path, "video/clip.mp4");
     assert_eq!(plan.assets["video/clip.mp4"].duration_us, Some(duration));
 
-    // 后续对白必须从视频结束处开始，而不是和视频重叠。
+    // 后续对白必须从视频结束处开始, 而不是和视频重叠。
     assert_eq!(plan.texts[0].start_us, duration);
 
     let video_audio = plan
@@ -56,7 +56,7 @@ fn play_video_advances_the_timeline_and_adds_its_audio() {
     assert_eq!(video_audio.start_us, 0);
     assert_eq!(video_audio.end_us, Some(duration));
     assert_eq!(video_audio.path, "video/clip.mp4");
-    // WebGAL 的视频音量取 BGM 音量；默认 bgmVolume 是 25。
+    // WebGAL 的视频音量取 BGM 音量; 默认 bgmVolume 是 25。
     assert!((video_audio.volume - 0.25).abs() < 1e-6);
 }
 

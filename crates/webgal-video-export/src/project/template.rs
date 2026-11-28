@@ -10,12 +10,12 @@ use std::{fs, path::Path};
 pub struct TemplateInfo {
     /// 模板名。
     pub name: Option<String>,
-    /// 模板声明的字体（字符串或 `{ "name": ... }` 两种写法）。
+    /// 模板声明的字体(字符串或 `{ "name": ... }` 两种写法)。
     pub fonts: Vec<String>,
 }
 
 impl TemplateInfo {
-    /// 读取模板目录；缺失或损坏时返回 `None`，由项目检查给出警告。
+    /// 读取模板目录; 缺失或损坏时返回 `None`, 由项目检查给出警告。
     pub fn load(template_dir: &Path) -> Option<Self> {
         let text = fs::read_to_string(template_dir.join("template.json")).ok()?;
         let value: serde_json::Value = serde_json::from_str(&text).ok()?;

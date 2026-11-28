@@ -4,7 +4,7 @@
 
 //! 可复现的视频导出性能基准。
 //!
-//! 默认不跑；设置项目路径后手动执行：
+//! 默认不跑; 设置项目路径后手动执行:
 //!
 //! ```text
 //! $env:WEBGAL_BENCH_PROJECT = "C:\path\to\project"
@@ -15,18 +15,18 @@
 //! cargo test -p webgal-video-export --test bench_export -- --nocapture
 //! ```
 //!
-//! 其它可选变量：
-//! - `WEBGAL_BENCH_PREVIEW=1`：打开每秒一次的预览回调；
-//! - `WEBGAL_BENCH_OUTPUT`：保留成片到指定路径；
-//! - `WEBGAL_BENCH_NO_FILTERS=1`：关闭舞台滤镜；
-//! - `WEBGAL_BENCH_NO_FXAA=1`：关闭最终 FXAA；
-//! - `WEBGAL_BENCH_FXAA=off|standard|fast|ssaa2|msaa4|smaa`：选择抗锯齿档位；
-//! - `WEBGAL_BENCH_BITRATE=8000`：目标码率 (kbps)；
-//! - `WEBGAL_BENCH_ENCODER=mf|ffmpeg`：编码后端 (默认 Media Foundation)；
-//! - `WEBGAL_RENDER_PROFILE=1`：让渲染器额外打印分阶段耗时；
-//! - `WEBGAL_BENCH_REPEAT=3`：同一个进程里连续导出多次（第 2、3 次走渲染器复用路径）；
-//! - `WEBGAL_BENCH_MAX_PEAK_MB=400`：峰值工作集超过该值就让基准失败；
-//! - `WEBGAL_BENCH_MIN_FPS=60`：端到端吞吐低于该值就让基准失败。
+//! 其它可选变量:
+//! - `WEBGAL_BENCH_PREVIEW=1`: 打开每秒一次的预览回调;
+//! - `WEBGAL_BENCH_OUTPUT`: 保留成片到指定路径;
+//! - `WEBGAL_BENCH_NO_FILTERS=1`: 关闭舞台滤镜;
+//! - `WEBGAL_BENCH_NO_FXAA=1`: 关闭最终 FXAA;
+//! - `WEBGAL_BENCH_FXAA=off|standard|fast|ssaa2|msaa4|smaa`: 选择抗锯齿档位;
+//! - `WEBGAL_BENCH_BITRATE=8000`: 目标码率 (kbps);
+//! - `WEBGAL_BENCH_ENCODER=mf|ffmpeg`: 编码后端 (默认 Media Foundation);
+//! - `WEBGAL_RENDER_PROFILE=1`: 让渲染器额外打印分阶段耗时;
+//! - `WEBGAL_BENCH_REPEAT=3`: 同一个进程里连续导出多次(第 2、3 次走渲染器复用路径);
+//! - `WEBGAL_BENCH_MAX_PEAK_MB=400`: 峰值工作集超过该值就让基准失败;
+//! - `WEBGAL_BENCH_MIN_FPS=60`: 端到端吞吐低于该值就让基准失败。
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -124,7 +124,7 @@ fn bench_export() {
     let map_started = Instant::now();
     let builder = from_plan(&plan).expect("映射计划");
     let from_plan_ms = map_started.elapsed().as_secs_f64() * 1000.0;
-    // 计划编译与映射单独计时：优化音频/场景加载后要能看出是哪一段变了。
+    // 计划编译与映射单独计时: 优化音频/场景加载后要能看出是哪一段变了。
     eprintln!("bench: phases build_plan={build_plan_ms:.1}ms from_plan={from_plan_ms:.1}ms");
     let keep_output = std::env::var_os("WEBGAL_BENCH_OUTPUT").map(PathBuf::from);
     let output = keep_output
@@ -209,7 +209,7 @@ fn bench_export() {
         size,
         peak
     );
-    // 可选阈值：CI/本地回归用，不设就只打印（机器差异大，默认不强制）。
+    // 可选阈值: CI/本地回归用, 不设就只打印(机器差异大, 默认不强制)。
     if let Ok(limit) = std::env::var("WEBGAL_BENCH_MAX_PEAK_MB") {
         let limit: f64 = limit.parse().expect("WEBGAL_BENCH_MAX_PEAK_MB");
         assert!(

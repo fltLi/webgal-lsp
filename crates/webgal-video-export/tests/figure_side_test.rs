@@ -2,8 +2,8 @@
 
 //! `changeFigure` 立绘身份判定的两个口径。
 //!
-//! `Legacy` 只比较图片/模型地址，未写 `-left/-right` 时沿用旧基准；
-//! `Modern` 位置(含默认 center)也参与判定，省略位置等于换到 center。
+//! `Legacy` 只比较图片/模型地址, 未写 `-left/-right` 时沿用旧基准;
+//! `Modern` 位置(含默认 center)也参与判定, 省略位置等于换到 center。
 
 use std::path::PathBuf;
 
@@ -33,7 +33,7 @@ fn legacy_keeps_previous_side_when_omitted() {
         .find(|track| track.id == "soyo")
         .expect("soyo track");
     assert_eq!(track.keys.len(), 2, "旧版省略位置不会新建立绘");
-    // 第一次 -left：基准 -430，输出 1920 时缩放 0.75 → -323。
+    // 第一次 -left: 基准 -430, 输出 1920 时缩放 0.75 → -323。
     assert_eq!(
         track.keys[0]
             .transform
@@ -41,7 +41,7 @@ fn legacy_keeps_previous_side_when_omitted() {
             .and_then(|position| position.x),
         Some(-323)
     );
-    // setTransform 500 仍然相对 -left 基准：(-430 + 500) × 0.75 = 52.5 → 53。
+    // setTransform 500 仍然相对 -left 基准: (-430 + 500) × 0.75 = 52.5 → 53。
     assert_eq!(
         track.keys[1]
             .transform

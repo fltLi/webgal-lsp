@@ -2,6 +2,9 @@
 
 #version 450
 
+// 顶点着色器: 输出 uv 与 mask uv, 位置默认已经是 NDC。
+// `mask_transform.z != 0` 时 (mask 填充 pass) 把 NDC 当屏幕 uv 映射到离屏层的局部矩形。
+// 顶点阶段只读 `mask_transform`; 同一块 push constant 其余字段的语义见 quad.frag 顶部说明。
 layout(push_constant) uniform PushConstants {
     vec4 tint;
     vec4 adjust;

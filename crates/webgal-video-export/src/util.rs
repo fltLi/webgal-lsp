@@ -4,13 +4,13 @@
 
 use std::path::Path;
 
-/// 把路径整理成计划里使用的 `/` 分隔文本，并去掉 Windows 的 `\\?\` 前缀。
+/// 把路径整理成计划里使用的 `/` 分隔文本, 并去掉 Windows 的 `\\?\` 前缀。
 pub(crate) fn path_string(path: &Path) -> String {
     let text = path.to_string_lossy().replace('\\', "/");
     text.strip_prefix("//?/").unwrap_or(&text).to_owned()
 }
 
-/// 是否像音频文件；用于区分 `say -vocal` 里的真语音路径与 `-hold` 等保留参数。
+/// 是否像音频文件; 用于区分 `say -vocal` 里的真语音路径与 `-hold` 等保留参数。
 pub(crate) fn looks_like_audio(value: &str) -> bool {
     Path::new(value)
         .extension()

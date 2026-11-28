@@ -191,7 +191,7 @@
   });
 
   /*
-   * 全屏授权写在 iframe 的 `allow` 上；窗口侧的最大化补正是应用级的，见 `lib/fullscreen.ts`。
+   * 全屏授权写在 iframe 的 `allow` 上; 窗口侧的最大化补正是应用级的, 见 `lib/fullscreen.ts`。
    */
 </script>
 

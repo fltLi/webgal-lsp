@@ -109,14 +109,14 @@ fn compiles_minimal_plan() {
 
 #[test]
 fn open_defers_scene_parsing() {
-    // 惰性解析：`Project::open` 只登记路径。一个读不出来的场景不应该让「只走 start.txt」
-    // 的导出失败，也不应该为它付解析成本。
+    // 惰性解析: `Project::open` 只登记路径。一个读不出来的场景不应该让「只走 start.txt」
+    // 的导出失败, 也不应该为它付解析成本。
     let root = std::env::temp_dir().join(format!("webgal-lazy-scene-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("game/scene")).expect("create scene dir");
     std::fs::write(root.join("game/config.txt"), "Game_name:Lazy;").expect("write config");
     std::fs::write(root.join("game/scene/start.txt"), "wait:100;\nend;\n").expect("write start");
-    // 非法 UTF-8，读文件就会失败（不是解析错误）。
+    // 非法 UTF-8, 读文件就会失败(不是解析错误)。
     std::fs::write(root.join("game/scene/broken.txt"), [0xFF_u8, 0xFE, 0x00])
         .expect("write broken");
 

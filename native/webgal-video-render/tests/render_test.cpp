@@ -26,10 +26,15 @@
 #include "job/plan.hpp"
 #include "media/image.hpp"
 #include "stage/renderer.hpp"
+#include "test_support.hpp"
 
 namespace {
 
 using namespace webgal;
+using webgal::test::make_base_plan;
+using webgal::test::reset_temp_dir;
+using webgal::test::Rgba;
+using webgal::test::write_solid_png;
 
 constexpr std::uint32_t kWidth = 160;
 constexpr std::uint32_t kHeight = 90;
@@ -46,65 +51,23 @@ struct Frame {
     }
 };
 
-struct Rgba {
-    std::uint8_t r = 0;
-    std::uint8_t g = 0;
-    std::uint8_t b = 0;
-    std::uint8_t a = 255;
-};
-
 /// 测试用工程目录; 进程生命周期内只建一次, 结束时删除。
 const std::filesystem::path& project_root() {
-    static const std::filesystem::path root = [] {
-        auto path = std::filesystem::temp_directory_path() / "webgal-render-test";
-        std::error_code code;
-        std::filesystem::remove_all(path, code);
-        std::filesystem::create_directories(path / "game" / "background", code);
-        std::filesystem::create_directories(path / "game" / "figure", code);
-        return path;
-    }();
+    static const std::filesystem::path root =
+        reset_temp_dir("webgal-render-test", {"game/background", "game/figure"});
     return root;
 }
 
 /// 带自定义选项模板的工程目录; 与默认 fixture 分开, 免得模板影响别的用例。
 const std::filesystem::path& template_project_root() {
-    static const std::filesystem::path root = [] {
-        auto path = std::filesystem::temp_directory_path() / "webgal-render-test-template";
-        std::error_code code;
-        std::filesystem::remove_all(path, code);
-        std::filesystem::create_directories(path / "game" / "background", code);
-        std::filesystem::create_directories(path / "game" / "template" / "Stage" / "Choose", code);
-        return path;
-    }();
+    static const std::filesystem::path root = reset_temp_dir(
+        "webgal-render-test-template", {"game/background", "game/template/Stage/Choose"});
     return root;
 }
 
-/// 写一张纯色 PNG; `media::write_png` 收 BGRA。
-bool write_solid_png(const std::filesystem::path& path, std::uint32_t width, std::uint32_t height,
-                     Rgba color) {
-    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) * height * 4);
-    for (std::size_t index = 0; index < pixels.size(); index += 4) {
-        pixels[index] = color.b;
-        pixels[index + 1] = color.g;
-        pixels[index + 2] = color.r;
-        pixels[index + 3] = color.a;
-    }
-    std::string error;
-    return webgal::media::write_png(path, width, height, pixels, error);
-}
-
-/// 最小计划: 默认 160×90 舞台, 无 UI, 固定背景 `bg`。
+/// 最小计划: 默认 160×90 舞台, 无 UI, 固定背景 `bg` 与居中立绘 `fig`。
 job::Plan make_plan(std::uint32_t width = kWidth, std::uint32_t height = kHeight) {
-    job::Plan plan;
-    plan.project_root = webgal::to_utf8(project_root());
-    plan.stage_w = width;
-    plan.stage_h = height;
-    plan.output_w = width;
-    plan.output_h = height;
-    plan.fps_num = 30;
-    plan.fps_den = 1;
-    plan.duration_us = 1'000'000;
-    plan.ui_enabled = false;
+    auto plan = make_base_plan(project_root(), width, height, 1'000'000);
     plan.assets["bg"] = "background/bg.png";
     plan.assets["fig"] = "figure/fig.png";
     return plan;
@@ -407,6 +370,19 @@ void require_pixel(const Frame& frame, std::uint32_t x, std::uint32_t y, Rgba ex
     REQUIRE(std::abs(int(actual[3]) - int(expected.a)) <= tolerance);
 }
 
+/// 本机没有 Vulkan 设备就跳过; `feature` 非空时(UI 用例)连"没有字体"也跳过;
+/// 其余情况要求这一帧渲染成功。
+void require_rendered(const RenderOutcome& outcome, const char* feature = nullptr) {
+    if (outcome.status == RenderStatus::NoGpu) {
+        SKIP("本机没有可用的 Vulkan 设备: " << outcome.error);
+    }
+    if (feature != nullptr && outcome.status == RenderStatus::Failed &&
+        outcome.error.find("字体") != std::string::npos) {
+        SKIP("本机没有可用字体, 无法验证" << feature << ": " << outcome.error);
+    }
+    REQUIRE(outcome.status == RenderStatus::Ok);
+}
+
 /// 每个用例开始前确保素材存在, 并渲染一帧; 没有 GPU 时跳过。
 RenderOutcome render_ready_frame(const job::Plan& plan, Rgba figure = Rgba{255, 255, 255, 255},
                                  int antialias = 1) {
@@ -414,10 +390,7 @@ RenderOutcome render_ready_frame(const job::Plan& plan, Rgba figure = Rgba{255, 
                             Rgba{128, 128, 128, 255}));
     REQUIRE(write_solid_png(project_root() / "game" / "figure" / "fig.png", 32, 32, figure));
     auto outcome = render_one(plan, 0, antialias);
-    if (outcome.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << outcome.error);
-    }
-    REQUIRE(outcome.status == RenderStatus::Ok);
+    require_rendered(outcome);
     return outcome;
 }
 
@@ -488,10 +461,7 @@ TEST_CASE("background keyframes start their transition at the key time") {
     REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
                             Rgba{128, 128, 128, 255}));
     const auto at_start = render_one(plan, 0);
-    if (at_start.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << at_start.error);
-    }
-    REQUIRE(at_start.status == RenderStatus::Ok);
+    require_rendered(at_start);
     require_pixel(at_start.frame, kWidth / 2, kHeight / 2, Rgba{128, 128, 128, 255});
 
     // 中点: alpha 1 → 0.25 的线性插值 = 0.625, 128 * 0.625 = 80。
@@ -524,10 +494,7 @@ TEST_CASE("keyframe ease bends the interpolation") {
     REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
                             Rgba{128, 128, 128, 255}));
     const auto middle = render_one(plan, 200'000);
-    if (middle.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << middle.error);
-    }
-    REQUIRE(middle.status == RenderStatus::Ok);
+    require_rendered(middle);
     // cubic-bezier(0.42, 0, 1, 1) 在 0.5 处约 0.315 → alpha ≈ 0.764 → 98。
     require_pixel(middle.frame, kWidth / 2, kHeight / 2, Rgba{98, 98, 98, 255}, 3);
 }
@@ -563,10 +530,7 @@ TEST_CASE("enter animation keeps the outgoing background fading") {
     REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg2.png", 8, 8,
                             Rgba{255, 255, 255, 255}));
     const auto outcome = render_one(plan, 700'000);
-    if (outcome.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << outcome.error);
-    }
-    REQUIRE(outcome.status == RenderStatus::Ok);
+    require_rendered(outcome);
     // 旧背景 alpha = 1 - 200/1500 ≈ 0.867 → 111; 新背景 alpha 0.5 → 111*0.5 + 255*0.5 ≈ 183。
     require_pixel(outcome.frame, kWidth / 2, kHeight / 2, Rgba{183, 183, 183, 255}, 4);
 }
@@ -744,8 +708,8 @@ TEST_CASE("ssaa smooths a rotated edge") {
 
 TEST_CASE("fxaa smooths a rotated edge") {
     // FXAA 的内核逐行对齐 `@pixi/filter-fxaa` (没有低对比度提前返回, 也不混回原图)。
-    // 这条用例只能钉住"边缘确实被混合了"; 混合强度的精确性由 pixi 逐像素对比保证
-    // (混回原图 50% 的旧版本在对比里是 mean 0.32 / max 128, 对齐后是 0.00 / max 1)。
+    // 这条用例只能钉住"边缘确实被混合了"; 混合强度的精确性由与 pixi 的逐像素对比保证
+    // (混回原图 50% 时会差到 128)。
     auto plan = make_plan();
     add_background(plan);
     job::Transform transform;
@@ -940,10 +904,7 @@ TEST_CASE("shockwave refracts the ring") {
                             Rgba{128, 128, 128, 255}));
     REQUIRE(write_stripes_png(project_root() / "game" / "figure" / "fig.png", 32, 32, 2));
     const auto refracted = render_one(plan, 0, 0);
-    if (refracted.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << refracted.error);
-    }
-    REQUIRE(refracted.status == RenderStatus::Ok);
+    require_rendered(refracted);
     // 对照: 同一场景不带 shockwave。
     auto plain_plan = make_plan();
     add_background(plain_plan);
@@ -1025,13 +986,7 @@ TEST_CASE("ui text stays out of the antialiasing pass") {
     add_text(plan);
 
     const auto off = render_one(plan, 500'000, 0);
-    if (off.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << off.error);
-    }
-    if (off.status == RenderStatus::Failed && off.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证文字: " << off.error);
-    }
-    REQUIRE(off.status == RenderStatus::Ok);
+    require_rendered(off, "文字");
     const auto fxaa = render_one(plan, 500'000, 1);
     const auto ssaa = render_one(plan, 500'000, 3);
     const auto msaa = render_one(plan, 500'000, 4);
@@ -1071,13 +1026,7 @@ TEST_CASE("choice rows keep the template min-width") {
     REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
                             Rgba{128, 128, 128, 255}));
     const auto frame = render_one(plan, 0, 0);
-    if (frame.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
-    }
-    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证选项: " << frame.error);
-    }
-    REQUIRE(frame.status == RenderStatus::Ok);
+    require_rendered(frame, "选项");
 
     const auto bars = choice_bars(frame.frame);
     REQUIRE(bars.size() == 2);
@@ -1123,13 +1072,7 @@ TEST_CASE("choice rows grow past the min-width only for long prompts") {
     REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
                             Rgba{128, 128, 128, 255}));
     const auto frame = render_one(plan, 0, 0);
-    if (frame.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
-    }
-    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证选项: " << frame.error);
-    }
-    REQUIRE(frame.status == RenderStatus::Ok);
+    require_rendered(frame, "选项");
 
     const auto bars = choice_bars(frame.frame);
     REQUIRE(bars.size() == 2);
@@ -1183,13 +1126,7 @@ TEST_CASE("choice rows follow the template layout") {
     add_background(plan);
     add_choice(plan, {"A", "B"});
     const auto frame = render_one(plan, 0, 0);
-    if (frame.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
-    }
-    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证选项: " << frame.error);
-    }
-    REQUIRE(frame.status == RenderStatus::Ok);
+    require_rendered(frame, "选项");
 
     const auto bars = choice_bars(frame.frame);
     REQUIRE(bars.size() == 2);
@@ -1260,13 +1197,7 @@ TEST_CASE("choice item outer background covers the row box") {
     add_background(plan);
     add_choice(plan, {"A", "B"});
     const auto frame = render_one(plan, 0, 0);
-    if (frame.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
-    }
-    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证选项: " << frame.error);
-    }
-    REQUIRE(frame.status == RenderStatus::Ok);
+    require_rendered(frame, "选项");
 
     const auto bars = choice_bars(frame.frame);
     // 外层底色把两行连成一块 (行盒之间没有空隙, 间距在行盒内部的 margin 里)。
@@ -1289,8 +1220,7 @@ TEST_CASE("choice item outer background covers the row box") {
 
 TEST_CASE("choice container without a height stays centred") {
     // 回归: 模板里的 `.Choose_Main` 只写了背景/对齐、没写 `height` 时, 引擎里选项仍然是**居中**
-    // 的 (作者就是按"铺满舞台的 flex 容器"写的)。曾经把它当成"内容高度"处理, 选项会贴到画面
-    // 顶部 —— 容器缺省必须按满屏算。
+    // 的 (作者就是按"铺满舞台的 flex 容器"写的)。容器缺省必须按满屏算, 否则选项会贴到画面顶部。
     constexpr std::uint32_t width = 640;
     constexpr std::uint32_t height = 360;
     const auto& root = template_project_root();
@@ -1325,13 +1255,7 @@ TEST_CASE("choice container without a height stays centred") {
     add_background(plan);
     add_choice(plan, {"A", "B"});
     const auto frame = render_one(plan, 0, 0);
-    if (frame.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
-    }
-    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证选项: " << frame.error);
-    }
-    REQUIRE(frame.status == RenderStatus::Ok);
+    require_rendered(frame, "选项");
 
     const auto bars = choice_bars(frame.frame);
     REQUIRE(bars.size() == 2);
@@ -1387,14 +1311,7 @@ TEST_CASE("choice item border is drawn and counts towards the pill size") {
 .Choose_item_outer { min-width: 50%; }
 )";
     const auto bordered = render_with(red_border);
-    if (bordered.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << bordered.error);
-    }
-    if (bordered.status == RenderStatus::Failed &&
-        bordered.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证选项: " << bordered.error);
-    }
-    REQUIRE(bordered.status == RenderStatus::Ok);
+    require_rendered(bordered, "选项");
     const auto bars = choice_bars(bordered.frame);
     REQUIRE(bars.size() == 2);
     const std::uint32_t x = bars[0].left + 20;
@@ -1451,13 +1368,7 @@ TEST_CASE("film mode renders subtitles on the black band") {
     plan.film.push_back(film);
 
     const auto frame = render_one(plan, 500'000, 0);
-    if (frame.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
-    }
-    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证文字: " << frame.error);
-    }
-    REQUIRE(frame.status == RenderStatus::Ok);
+    require_rendered(frame, "文字");
 
     // 底部 12% 是纯黑字幕条; 左端没有字, 必须仍是黑的。
     const std::uint32_t band_top = height - height * 12 / 100;
@@ -1500,10 +1411,7 @@ TEST_CASE("renderer drops cached textures when the file changes") {
     REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
                             Rgba{220, 30, 30, 255}));
     const auto red = render_one(plan, 0, 0);
-    if (red.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << red.error);
-    }
-    REQUIRE(red.status == RenderStatus::Ok);
+    require_rendered(red);
     require_pixel(red.frame, width / 2, height / 2, Rgba{220, 30, 30, 255}, 4);
 
     REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
@@ -1556,10 +1464,7 @@ TEST_CASE("pixi parity scenes render") {
     add_background(plan, "parity");
 
     const auto plain = render_one(plan, 0, 0);
-    if (plain.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << plain.error);
-    }
-    REQUIRE(plain.status == RenderStatus::Ok);
+    require_rendered(plain);
     // 1:1 素材不该被拉伸或偏色。
     // 渐变第 x 列的值是 x*255/(ramp_end-1), width/6 = 53 → 128。
     require_pixel(plain.frame, width / 6, height / 2, Rgba{128, 128, 128, 255}, 6);
@@ -1641,10 +1546,7 @@ TEST_CASE("particles render deterministically and move over time") {
     add_background(plan);
 
     const auto first = render_one(plan, 300'000);
-    if (first.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << first.error);
-    }
-    REQUIRE(first.status == RenderStatus::Ok);
+    require_rendered(first);
     const auto again = render_one(plan, 300'000);
     REQUIRE(again.status == RenderStatus::Ok);
     REQUIRE(first.frame.bgra == again.frame.bgra);
@@ -1685,10 +1587,7 @@ TEST_CASE("foreground particles draw above figures") {
     plan.particles.push_back(segment);
 
     const auto outcome = render_one(plan, 500'000);
-    if (outcome.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << outcome.error);
-    }
-    REQUIRE(outcome.status == RenderStatus::Ok);
+    require_rendered(outcome);
     // 立绘仍以红色为主 (没有被粒子整片盖住), 但确实有被粒子提亮的像素。
     std::size_t red = 0;
     std::size_t lighter = 0;
@@ -1723,13 +1622,7 @@ TEST_CASE("pixelate intro blurs the text in the middle of the animation") {
     plan.intros.push_back(std::move(intro));
 
     const auto peak = render_one(plan, 1'500'000, 0);
-    if (peak.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << peak.error);
-    }
-    if (peak.status == RenderStatus::Failed && peak.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证文字: " << peak.error);
-    }
-    REQUIRE(peak.status == RenderStatus::Ok);
+    require_rendered(peak, "文字");
     const auto sharp = render_one(plan, 2'900'000, 0);
     REQUIRE(sharp.status == RenderStatus::Ok);
 
@@ -1764,13 +1657,7 @@ TEST_CASE("pixelate intro covers the stage and the textbox") {
     plan.intros.push_back(std::move(intro));
 
     const auto covered = render_one(plan, 200'000, 1);
-    if (covered.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << covered.error);
-    }
-    if (covered.status == RenderStatus::Failed && covered.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证文字: " << covered.error);
-    }
-    REQUIRE(covered.status == RenderStatus::Ok);
+    require_rendered(covered, "文字");
     // 200ms 时 opacity 只有 0.067, 文字几乎看不见; 背景与文本框都必须被纯黑底盖住。
     require_channel_range(covered.frame, width / 2, height / 2, 0, 4);
 
@@ -1800,10 +1687,7 @@ TEST_CASE("intro paints the background color and covers the stage with the backg
     plan.intros.push_back(std::move(intro));
 
     const auto outcome = render_one(plan, 0, 0);
-    if (outcome.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << outcome.error);
-    }
-    REQUIRE(outcome.status == RenderStatus::Ok);
+    require_rendered(outcome);
     require_pixel(outcome.frame, width / 2, height / 2, Rgba{0, 255, 0, 255});
     require_pixel(outcome.frame, 2, 2, Rgba{0, 255, 0, 255});
     require_pixel(outcome.frame, width - 3, height - 3, Rgba{0, 255, 0, 255});
@@ -1832,13 +1716,7 @@ TEST_CASE("intro text uses the configured font color") {
     plan.intros.push_back(std::move(intro));
 
     const auto outcome = render_one(plan, 2'000'000, 0);
-    if (outcome.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << outcome.error);
-    }
-    if (outcome.status == RenderStatus::Failed && outcome.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证文字: " << outcome.error);
-    }
-    REQUIRE(outcome.status == RenderStatus::Ok);
+    require_rendered(outcome, "文字");
     std::size_t red = 0;
     for (std::uint32_t y = 0; y < height; ++y) {
         for (std::uint32_t x = 0; x < width; ++x) {
@@ -1870,13 +1748,7 @@ TEST_CASE("intro fadeIn really fades the text") {
     plan.intros.push_back(std::move(intro));
 
     const auto early = render_one(plan, 600'000, 0);
-    if (early.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << early.error);
-    }
-    if (early.status == RenderStatus::Failed && early.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证文字: " << early.error);
-    }
-    REQUIRE(early.status == RenderStatus::Ok);
+    require_rendered(early, "文字");
 
     const auto brightest = [](const Frame& frame) {
         int value = 0;
@@ -1913,10 +1785,7 @@ TEST_CASE("pixelate intro paints the configured background color") {
     plan.intros.push_back(std::move(intro));
 
     const auto outcome = render_one(plan, 500'000, 1);
-    if (outcome.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << outcome.error);
-    }
-    REQUIRE(outcome.status == RenderStatus::Ok);
+    require_rendered(outcome);
     require_pixel(outcome.frame, width / 2, height / 2, Rgba{0, 0, 255, 255});
 }
 
@@ -1936,14 +1805,7 @@ TEST_CASE("intro lines stagger by the configured delay") {
     plan.intros.push_back(std::move(intro));
 
     const auto immediate = render_one(plan, 1'600'000, 0);
-    if (immediate.status == RenderStatus::NoGpu) {
-        SKIP("本机没有可用的 Vulkan 设备: " << immediate.error);
-    }
-    if (immediate.status == RenderStatus::Failed &&
-        immediate.error.find("字体") != std::string::npos) {
-        SKIP("本机没有可用字体, 无法验证文字: " << immediate.error);
-    }
-    REQUIRE(immediate.status == RenderStatus::Ok);
+    require_rendered(immediate, "文字");
 
     auto staggered = plan;
     staggered.intros[0].delay_ms = 1'000;

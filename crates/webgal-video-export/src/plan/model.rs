@@ -2,8 +2,8 @@
 
 //! 导出计划的数据模型。
 //!
-//! Rust 输出**已解析**的关键帧/事件；C++ 只做插值与绘制，不重新解释 WebGAL 脚本。
-//! 所有时间使用微秒（`u64`）。
+//! Rust 输出**已解析**的关键帧/事件; C++ 只做插值与绘制, 不重新解释 WebGAL 脚本。
+//! 时间戳统一使用微秒 (`u64`); 带 `_ms` 后缀的字段是毫秒时长, 由渲染器按过渡时长使用。
 
 use std::collections::BTreeMap;
 
@@ -23,7 +23,7 @@ pub struct Plan {
     /// 整舞台 alpha (`setTransform -target=stage-main`); 只用于淡入淡出黑场。
     #[serde(default)]
     pub stage: Vec<StageKey>,
-    /// 电影模式状态；`filmMode` 是布尔状态，不是一次性演出。
+    /// 电影模式状态; `filmMode` 是布尔状态, 不是一次性演出。
     #[serde(default)]
     pub film: Vec<FilmKey>,
     pub texts: Vec<TextSegment>,
@@ -43,7 +43,7 @@ pub struct Plan {
 pub struct Meta {
     pub format_version: u32,
     pub project_root: String,
-    /// 计划坐标空间；Rust 已按输出尺寸缩放，渲染器直接用它做 NDC/排版。
+    /// 计划坐标空间; Rust 已按输出尺寸缩放, 渲染器直接用它做 NDC/排版。
     pub stage_w: u32,
     pub stage_h: u32,
     /// 实际渲染目标尺寸。
@@ -168,7 +168,7 @@ pub struct FigureTrack {
     pub poses: Vec<FigurePose>,
 }
 
-/// Live2D 姿态事件：只改变动作/表情，不创建新立绘。
+/// Live2D 姿态事件: 只改变动作/表情, 不创建新立绘。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FigurePose {
@@ -183,15 +183,15 @@ pub struct FigurePose {
     pub motion: Option<String>,
     #[serde(default)]
     pub expression: Option<String>,
-    /// 眨眼参数；未显式设置时使用 WebGAL 的默认值 (间隔 24h, 实际不眨眼)。
+    /// 眨眼参数; 未显式设置时使用 WebGAL 的默认值 (间隔 24h, 实际不眨眼)。
     #[serde(default)]
     pub blink: BlinkConfig,
-    /// 注视参数；未显式设置时看向正前方。
+    /// 注视参数; 未显式设置时看向正前方。
     #[serde(default)]
     pub focus: FocusConfig,
 }
 
-/// Live2D 眨眼参数，单位毫秒。
+/// Live2D 眨眼参数, 单位毫秒。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BlinkConfig {
@@ -214,7 +214,7 @@ impl Default for BlinkConfig {
     }
 }
 
-/// Live2D 注视参数；`x/y` 为 [-1, 1] 的归一化方向。
+/// Live2D 注视参数; `x/y` 为 [-1, 1] 的归一化方向。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FocusConfig {
@@ -228,7 +228,7 @@ pub struct FocusConfig {
 pub struct FigureKey {
     pub t_us: u64,
     pub asset: Option<String>,
-    /// 可选 Live2D model3.json 资源 id；与 `asset` 互斥.
+    /// 可选 Live2D model3.json 资源 id; 与 `asset` 互斥.
     #[serde(default)]
     pub live2d: Option<String>,
     /// 可选的 Live2D 表情名 (model3.json `Expressions[].Name`).
@@ -276,7 +276,7 @@ pub struct TextLine {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextChar {
-    /// 单个字符（不再为每个字分配一个 `String`）。
+    /// 单个字符; 用 `char` 存文本, 避免逐字分配 `String`。
     pub text: char,
     pub style: Option<String>,
     pub ruby: Option<String>,
@@ -368,7 +368,7 @@ pub enum AudioKind {
     Bgm,
     Vocal,
     Effect,
-    /// 视频文件自带的音轨；时间与 `videos` 段一致。
+    /// 视频文件自带的音轨; 时间与 `videos` 段一致。
     Video,
 }
 

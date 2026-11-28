@@ -2,24 +2,36 @@
 
 //! WebGAL 时间公式。
 //!
-//! 公式来源: `webgal-video-export-plan.md` 第 3.4 节与 WebGAL 默认配置。所有函数返回
+//! 这些换算是把 WebGAL 的运行时行为映射成编译期能算出的时间, 不是本 crate 自创的
+//! 节奏: 文字显示速度决定逐字间隔与文字动画时长, 自动播放速度决定一句显示完后的
+//! 等待, 语音尾部在语音时长之外再留一段, `intro` 的 `-delayTime` 同时决定逐行出场
+//! 间隔与整段时长。这里的时间参数以毫秒计算, 写入计划前再用 [`Timing::ms`] 转成
 //! 微秒, 避免在时间线里混用毫秒/秒。
 //!
-//! 两个速度参数的含义与 WebGAL 一致:
-//! - `text_speed`(文字显示速度, 0..=100): 越大字出得越快;
-//! - `auto_speed`(自动播放速度, 0..=100): 越大, 一句显示完之后等得越短。
+//! 两个速度参数的含义与 WebGAL 一致 (默认值见 [`TimingConfig::default`]):
+//! - `text_speed`(文字显示速度, 0..=100): 越大字出得越快, 每字间隔
+//!   `3 + (100 - speed) * 1.5` ms, 文字动画 `200 + (100 - speed) * 15` ms;
+//! - `auto_speed`(自动播放速度, 0..=100): 越大等得越短, 句末等待
+//!   `250 + (100 - speed) * 15` ms。
 
 use crate::config::TimingConfig;
 
 /// 文本与演出时序。
 #[derive(Debug, Clone)]
 pub struct Timing {
+    /// 每个字符的显示间隔 (毫秒), 由文字显示速度换算。
     pub text_delay_ms: f64,
+    /// 文字淡入动画的时长 (毫秒), 由文字显示速度换算。
     pub text_anim_ms: u32,
+    /// 一句显示完后自动播放的等待 (毫秒), 由自动播放速度换算。
     pub auto_delay_ms: f64,
+    /// 语音结束后的额外停留 (毫秒)。
     pub voice_tail_ms: u32,
+    /// 选项菜单的展示时长 (毫秒)。
     pub choice_show_ms: u32,
+    /// `intro -hold` 的停留时长 (毫秒)。
     pub intro_hold_ms: u32,
+    /// 片尾额外停留 (毫秒)。
     pub end_tail_ms: u32,
 }
 
@@ -43,10 +55,11 @@ impl Timing {
         }
     }
 
-    /// 一句对话的持续时间.
+    /// 一句对话的持续时间 (毫秒).
     ///
-    /// 文字显示完之后再等 `auto_delay_ms` 才进入下一句 —— 这段等待由自动播放速度决定,
-    /// 不再另外叠加一个固定的 hold。
+    /// 文字显示时间 (每字间隔 × 字数 + 文字动画的一半) 与语音时长 (语音 + 尾部停留)
+    /// 取较大值, 再加上自动播放速度决定的句末等待 `auto_delay_ms`; 没有额外的固定
+    /// hold。
     pub fn say_ms(&self, chars: usize, voice_ms: u64) -> u64 {
         let text_ms = self.text_delay_ms * chars as f64 + f64::from(self.text_anim_ms) / 2.0;
         let voice_ms = voice_ms as f64 + f64::from(self.voice_tail_ms);
@@ -54,7 +67,7 @@ impl Timing {
         (base.round() as u64) + self.auto_delay_ms.round() as u64
     }
 
-    /// 非 hold 的 intro 持续时间.
+    /// 非 hold 的 intro 持续时间 (毫秒).
     pub fn intro_ms(&self, lines: usize, delay_ms: u32) -> u64 {
         1000 + u64::from(delay_ms) * lines as u64
     }

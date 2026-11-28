@@ -2,8 +2,8 @@
 
 //! 可导出性检查。
 //!
-//! 这里做可导出性检查，而不是完整语义分析：列出会让渲染阶段失败或降级的场景、语句与资源。
-//! 所有位置都保留 1 起始行号，供编辑器与诊断直接复用。
+//! 这里做可导出性检查, 而不是完整语义分析: 列出会让渲染阶段失败或降级的场景、语句与资源。
+//! 所有位置都保留 1 起始行号, 供编辑器与诊断直接复用。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -93,7 +93,9 @@ pub struct Stats {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
+    /// 会让渲染失败或结果不可用。
     Error,
+    /// 可以导出, 但行为会降级或与引擎不一致。
     Warning,
 }
 
@@ -122,7 +124,7 @@ pub fn inspect(project: &Project) -> Inspection {
 
         let sentences = match entry.sentence_list() {
             Ok(sentences) => sentences,
-            // 惰性解析后，坏场景的错误在这里第一次暴露；继续检查其它场景，不要整份放弃。
+            // 惰性解析后, 坏场景的错误在这里第一次暴露; 继续检查其它场景, 不要整份放弃。
             Err(error) => {
                 push_issue(
                     &mut issues,
@@ -175,14 +177,7 @@ pub fn inspect(project: &Project) -> Inspection {
                         variables.extend(template_variables(speaker));
                     }
                     if !variables.is_empty() {
-                        push_issue(
-                            &mut issues,
-                            Severity::Error,
-                            "WG_VARIABLE_TEXT",
-                            format!("文本插值需要变量, 暂不支持: {}", join_variables(&variables)),
-                            name,
-                            line,
-                        );
+                        reject_template_variables(&mut issues, name, line, "文本", &variables);
                     }
                     if let Some(vocal) = &sentence.vocal
                         && looks_like_audio(vocal)
@@ -263,16 +258,12 @@ pub fn inspect(project: &Project) -> Inspection {
                         variables.extend(template_variables(text));
                     }
                     if !variables.is_empty() {
-                        push_issue(
+                        reject_template_variables(
                             &mut issues,
-                            Severity::Error,
-                            "WG_VARIABLE_TEXT",
-                            format!(
-                                "intro 文本插值需要变量, 暂不支持: {}",
-                                join_variables(&variables)
-                            ),
                             name,
                             line,
+                            "intro 文本",
+                            &variables,
                         );
                     }
                     if let Some(image) = &sentence.background_image {
@@ -311,16 +302,12 @@ pub fn inspect(project: &Project) -> Inspection {
                             variables.extend(template_variables(target));
                         }
                         if !variables.is_empty() {
-                            push_issue(
+                            reject_template_variables(
                                 &mut issues,
-                                Severity::Error,
-                                "WG_VARIABLE_TEXT",
-                                format!(
-                                    "选项文本插值需要变量, 暂不支持: {}",
-                                    join_variables(&variables)
-                                ),
                                 name,
                                 line,
+                                "选项文本",
+                                &variables,
                             );
                         }
                     }
@@ -536,4 +523,31 @@ fn push_issue(
         scene: Some(scene.to_owned()),
         line: Some(line),
     });
+}
+
+/// 文本里出现 `{变量}` 插值时记一条 `WG_VARIABLE_TEXT` 错误。
+///
+/// 导出在编译期求值, 没有变量运行环境, 所以任何 `{name}` 插值都只能拒绝该语句;
+/// `label` 标明是哪一处文本 (`文本` / `intro 文本` / `选项文本`)。
+fn reject_template_variables(
+    issues: &mut Vec<Issue>,
+    scene: &str,
+    line: usize,
+    label: &str,
+    variables: &BTreeSet<String>,
+) {
+    if variables.is_empty() {
+        return;
+    }
+    push_issue(
+        issues,
+        Severity::Error,
+        "WG_VARIABLE_TEXT",
+        format!(
+            "{label}插值需要变量, 暂不支持: {}",
+            join_variables(variables)
+        ),
+        scene,
+        line,
+    );
 }

@@ -78,7 +78,7 @@ std::filesystem::path sample_path(const char* name) {
 } // namespace
 
 TEST_CASE("bgra to nv12 conversion matches the limited-range coefficients") {
-    // 转换现在直接写进 Media Foundation 的缓冲区, 不再有中间那张整帧图兜底;
+    // 转换直接写进 Media Foundation 的缓冲区, 中间没有整帧图;
     // 用固定像素钉住有限范围 (16-235, 色度以 128 为中心) 的系数与四舍五入。
     const auto encode = [](std::uint8_t b, std::uint8_t g, std::uint8_t r, bool bt709) {
         constexpr std::uint32_t width = 4;

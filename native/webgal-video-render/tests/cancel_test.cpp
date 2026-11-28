@@ -9,49 +9,26 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
-#include <vector>
 
 #include "common/context.hpp"
-#include "common/path.hpp"
 #include "job/plan.hpp"
-#include "media/image.hpp"
 #include "pipeline/export.hpp"
+#include "test_support.hpp"
 
 namespace {
 
 using namespace webgal;
+using webgal::test::make_base_plan;
+using webgal::test::reset_temp_dir;
+using webgal::test::Rgba;
+using webgal::test::write_solid_png;
 
 std::filesystem::path temp_dir() {
-    std::error_code code;
-    const auto dir = std::filesystem::temp_directory_path() / "webgal-cancel-test";
-    std::filesystem::remove_all(dir, code);
-    std::filesystem::create_directories(dir / "game" / "background", code);
-    return dir;
-}
-
-bool write_background(const std::filesystem::path& path) {
-    std::vector<std::uint8_t> pixels(8 * 8 * 4, 0);
-    for (std::size_t index = 0; index < pixels.size(); index += 4) {
-        pixels[index] = 90;
-        pixels[index + 1] = 160;
-        pixels[index + 2] = 220;
-        pixels[index + 3] = 255;
-    }
-    std::string error;
-    return media::write_png(path, 8, 8, pixels, error);
+    return reset_temp_dir("webgal-cancel-test", {"game/background"});
 }
 
 job::Plan make_plan(const std::filesystem::path& root, std::uint64_t duration_us) {
-    job::Plan plan;
-    plan.project_root = to_utf8(root);
-    plan.stage_w = 640;
-    plan.stage_h = 360;
-    plan.output_w = 640;
-    plan.output_h = 360;
-    plan.fps_num = 30;
-    plan.fps_den = 1;
-    plan.duration_us = duration_us;
-    plan.ui_enabled = false;
+    auto plan = make_base_plan(root, 640, 360, duration_us);
     plan.assets["bg"] = "background/bg.png";
     job::BackgroundKey background;
     background.t_us = 0;
@@ -64,7 +41,8 @@ job::Plan make_plan(const std::filesystem::path& root, std::uint64_t duration_us
 
 TEST_CASE("cancelling a long export takes effect within one frame") {
     const auto root = temp_dir();
-    REQUIRE(write_background(root / "game" / "background" / "bg.png"));
+    REQUIRE(
+        write_solid_png(root / "game" / "background" / "bg.png", 8, 8, Rgba{90, 160, 220, 255}));
     // 10 秒的 640×360 导出; 2 秒后请求取消。
     const auto plan = make_plan(root, 10'000'000);
     const auto output = root / "cancelled.mp4";

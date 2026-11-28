@@ -2,8 +2,8 @@
 
 //! 线性脚本遍历与时间线编译。
 //!
-//! 离线导出在编译期决定 `choose` 的走向，但菜单本身仍会在视频里展示。
-//! 变量、运行时输入与循环直接报错，不做“猜一个值”的降级。
+//! 离线导出在编译期决定 `choose` 的走向, 但菜单本身仍会在视频里展示。
+//! 变量、运行时输入与循环直接报错, 不做“猜一个值”的降级。
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -42,7 +42,7 @@ use crate::{
 
 /// 单次编译上限, 防止脚本写出无限循环时把内存吃光.
 const MAX_STATEMENTS: usize = 100_000;
-/// 单次导出最长 6 小时；同时避免时间戳和音频缓冲无限增长。
+/// 单次导出最长 6 小时; 同时避免时间戳和音频缓冲无限增长。
 const MAX_DURATION_US: u64 = 6 * 60 * 60 * 1_000_000;
 
 /// 调用栈帧。
@@ -94,10 +94,24 @@ struct FigureVisual<'a> {
     figure_switch: bool,
 }
 
+/// 一次 `changeFigure` 之后要延续的 Live2D 姿态状态。
+struct FigurePoseUpdate {
+    expression: Option<String>,
+    motion: Option<String>,
+    motion_start_us: u64,
+    expression_start_us: u64,
+    blink: BlinkConfig,
+    focus: FocusConfig,
+    /// 语句是否显式写了 motion/expression/blink/focus (决定要不要落姿态事件)。
+    explicit: bool,
+}
+
 /// 导出起点; 默认是 `start.txt`.
 #[derive(Debug, Clone, Default)]
 pub struct StartOptions {
+    /// 起始场景名; 缺省时用 `start.txt` (或字典序第一个场景)。
     pub scene: Option<String>,
+    /// 起始标签; 只在起始场景内查找, 缺省时从场景第一行开始。
     pub label: Option<String>,
 }
 
@@ -156,7 +170,7 @@ fn start_scene(project: &Project) -> Result<String> {
 /// 这里按 `(资源目录, 脚本里的原始值)` 缓存解析结果, **找不到也缓存 `None`**,
 /// 避免同一个不存在的资源被反复 stat。
 ///
-/// 解析结果在单次导出内视为不变: 当前语义本来就是"编译开始时一次决定",
+/// 解析结果在单次导出内视为不变: 语义是"编译开始时一次决定",
 /// 导出期间文件被外部改名不会重新解析。
 #[derive(Debug, Default)]
 struct AssetPathMemo {
@@ -211,7 +225,7 @@ struct Compiler<'a> {
     blocked_until: HashMap<String, u64>,
     /// 上一条语句带 `-next`: 当前语句属于同一轮连续执行, 不该被阻塞截止时间推迟。
     chained: bool,
-    /// `-continue`（或主动继续的演出）要求"演出结束时立即继续": 下一条非 `-next` 语句
+    /// `-continue`(或主动继续的演出)要求"演出结束时立即继续": 下一条非 `-next` 语句
     /// 从这里开始, 并结算其它非 hold 演出 (它们的阻塞也随之失效)。
     continue_at: Option<u64>,
     steps: usize,
@@ -277,7 +291,7 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// 这条语句是否被用户标记为"在此停止"（键 `scene:line`, 行号从 1 开始）。
+    /// 这条语句是否被用户标记为"在此停止"(键 `scene:line`, 行号从 1 开始)。
     ///
     /// 只由 `changeScene` / `callScene` 消费; 与 `api::route_preview` 共用同一份
     /// 键格式, 避免预览和实导对不上。
@@ -335,6 +349,29 @@ impl<'a> Compiler<'a> {
             }
         } else if replace {
             self.blocked_until.remove(target);
+        }
+    }
+
+    /// 处理演出语句的 `-next` / `-continue` 之后的时间线推进。
+    ///
+    /// `-continue` 在演出自然结束时结算所有非 hold 演出并立即继续 (即便同时写了
+    /// `-keep`), 所以不需要再登记阻塞; 其余情况按 `blocks` / `replace` 交给
+    /// [`Self::set_blocking`]。`replace` 对应"这次演出会卸载同目标旧 perform"。
+    fn apply_perform_forward(
+        &mut self,
+        target: &str,
+        duration_ms: u32,
+        forward: Forward,
+        blocks: bool,
+        replace: bool,
+    ) {
+        if forward == Forward::Continue {
+            if replace {
+                self.blocked_until.remove(target);
+            }
+            self.set_continue_at(duration_ms);
+        } else {
+            self.set_blocking(target, duration_ms, blocks, replace);
         }
     }
 
@@ -557,43 +594,43 @@ impl<'a> Compiler<'a> {
 
     /// 把所有“按时间查询的键列表”排成单调不减。
     ///
-    /// 渲染器用 `std::upper_bound` 查键（`key_index_at`，Live2D 姿态同理），只有
-    /// 有序序列才正确；而 `-next` 链不推进时钟，动画帧与随后同刻的
-    /// `changeBg` / `setTransform` 会按“先动画、后换图”的顺序写进计划，形成非单调序列。
+    /// 渲染器用 `std::upper_bound` 查键(`key_index_at`, Live2D 姿态同理), 只有
+    /// 有序序列才正确; 而 `-next` 链不推进时钟, 动画帧与随后同刻的
+    /// `changeBg` / `setTransform` 会按“先动画、后换图”的顺序写进计划, 形成非单调序列。
     ///
-    /// **必须用稳定排序**：同刻键的插入顺序就是脚本执行顺序，后写入的键应当覆盖先写入的键
-    /// （渲染器取最后一个 `t_us <= t` 的键）。`sort_unstable` 会打乱这个语义。
+    /// **必须用稳定排序**: 同刻键的插入顺序就是脚本执行顺序, 后写入的键应当覆盖先写入的键
+    /// (渲染器取最后一个 `t_us <= t` 的键)。`sort_unstable` 会打乱这个语义。
     ///
-    /// 以下列表**不排序**：
-    /// - `figures` 外层是图层顺序（`sorted_tracks_` 依赖 z-index 与创建顺序），不是时间键；
-    /// - `choices` 是决策节点序列，顺序就是脚本顺序（`choose` 本身推进时钟，没有 `-next` 链），
-    ///   且渲染器只是逐段判断时间区间，不做 `upper_bound` 查询；
-    /// - `choices[].options` 是分支列表，顺序就是菜单项顺序；
-    /// - `texts[].lines` / `intros[].lines` 是文本序列，不是时间键。
+    /// 以下列表**不排序**:
+    /// - `figures` 外层是图层顺序(`sorted_tracks_` 依赖 z-index 与创建顺序), 不是时间键;
+    /// - `choices` 是决策节点序列, 顺序就是脚本顺序(`choose` 本身推进时钟, 没有 `-next` 链),
+    ///   且渲染器只是逐段判断时间区间, 不做 `upper_bound` 查询;
+    /// - `choices[].options` 是分支列表, 顺序就是菜单项顺序;
+    /// - `texts[].lines` / `intros[].lines` 是文本序列, 不是时间键。
     fn sort_time_keyed_lists(&mut self) {
-        // 背景 / 舞台 / 电影模式：`background_at`、`stage_alpha_at`、`film_enabled_at`
+        // 背景 / 舞台 / 电影模式: `background_at`、`stage_alpha_at`、`film_enabled_at`
         // 都用 upper_bound 查最后一个 `t_us <= t` 的键。
         sort_time_keys(&mut self.plan.background, |key| key.t_us);
         sort_time_keys(&mut self.plan.stage, |key| key.t_us);
         sort_time_keys(&mut self.plan.film, |key| key.t_us);
 
-        // 立绘：外层是图层顺序，不能动；每条轨道的变换关键帧与 Live2D 姿态按时间查询。
+        // 立绘: 外层是图层顺序, 不能动; 每条轨道的变换关键帧与 Live2D 姿态按时间查询。
         for track in &mut self.plan.figures {
             sort_time_keys(&mut track.keys, |key| key.t_us);
             sort_time_keys(&mut track.poses, |pose| pose.t_us);
         }
 
-        // 对话 / Intro：渲染器按 `start_us` 找当前段。同刻多段时保留插入顺序，
-        // 让先出现的段落优先（文本取第一个命中的段）。
+        // 对话 / Intro: 渲染器按 `start_us` 找当前段。同刻多段时保留插入顺序,
+        // 让先出现的段落优先(文本取第一个命中的段)。
         sort_time_keys(&mut self.plan.texts, |segment| segment.start_us);
         sort_time_keys(&mut self.plan.intros, |segment| segment.start_us);
 
-        // 影片 / 音频：视频按 `start_us` 找当前片段；混音器顺序累加事件，
+        // 影片 / 音频: 视频按 `start_us` 找当前片段; 混音器顺序累加事件,
         // 稳定排序保证同刻事件的叠放顺序仍是脚本顺序。
         sort_time_keys(&mut self.plan.videos, |segment| segment.start_us);
         sort_time_keys(&mut self.plan.audio, |event| event.start_us);
 
-        // 屏幕特效按 `start_us` 判断是否活跃；同刻多个特效的绘制顺序保持脚本顺序。
+        // 屏幕特效按 `start_us` 判断是否活跃; 同刻多个特效的绘制顺序保持脚本顺序。
         sort_time_keys(&mut self.plan.particles, |segment| segment.start_us);
     }
 
@@ -771,18 +808,19 @@ impl<'a> Compiler<'a> {
         // 引擎的 changeBg perform 时长是退场动画的时长 (没有则入场/默认), `blockingAuto`
         // 恒为真: 自动播放要等它结束。换图会卸载同目标旧 perform, 所以截止时间覆盖。
         let advance_ms = exit_animation.unwrap_or(advance_ms);
-        if sentence.forward == Forward::Continue {
-            self.blocked_until.remove("bg-main");
-            self.set_continue_at(advance_ms);
-        } else {
-            self.set_blocking("bg-main", advance_ms, true, true);
-        }
+        self.apply_perform_forward("bg-main", advance_ms, sentence.forward, true, true);
         Ok(())
     }
 
-    fn change_figure(&mut self, sentence: &ChangeFigureSentence, line: usize) -> Result<()> {
-        let id = sentence.get_id().to_string();
-        let raw = sentence.figure.as_deref();
+    /// 解析 `changeFigure` 的图片/Live2D 资源, 返回 `(图片键, Live2D 键)`。
+    ///
+    /// 同时校验模型类型, 并对缺 motion/表情文件的 Live2D 模型记 warning; 同一模型在
+    /// 一次导出里只检查一次, 否则完整模型每次引用都会重新读一遍 model3.json。
+    fn resolve_figure_asset(
+        &mut self,
+        raw: Option<&str>,
+        line: usize,
+    ) -> Result<(Option<String>, Option<String>)> {
         let mut is_live2d = false;
         let (asset, live2d) = if let Some(value) = raw {
             let (kind, path) = FigureKind::from_path(value);
@@ -799,13 +837,7 @@ impl<'a> Compiler<'a> {
                 // `native/.../live2d/model.cpp`), 但用户需要知道脚本里点到它不会生效。
                 const MOTION_WARNING: &str = "WG_LIVE2D_MOTION";
                 const EXPRESSION_WARNING: &str = "WG_LIVE2D_EXPRESSION";
-                let relative = resolved
-                    .strip_prefix(self.project.game_dir())
-                    .unwrap_or(&resolved)
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                // 同一模型被多次 `changeFigure` 引用时只报一条; 记"已检查"而不是
-                // "有缺失", 否则完整模型每次引用都会重新读一遍 model3.json。
+                let relative = self.asset_key(&resolved);
                 if self.live2d_checked.insert(relative.clone()) {
                     let missing = missing_motions(&resolved);
                     if !missing.is_empty() {
@@ -849,6 +881,12 @@ impl<'a> Compiler<'a> {
         } else {
             (None, None)
         };
+        Ok((asset, live2d))
+    }
+
+    fn change_figure(&mut self, sentence: &ChangeFigureSentence, line: usize) -> Result<()> {
+        let id = sentence.get_id().to_string();
+        let (asset, live2d) = self.resolve_figure_asset(sentence.figure.as_deref(), line)?;
         // 先克隆状态: 下面要读取动画表与 transitions (需要 `&mut self`), 不能一直被
         // `self.figures` 借住。
         let previous_state = self.figures.get(&id).cloned();
@@ -907,7 +945,8 @@ impl<'a> Compiler<'a> {
             .map(|state| state.transform != transform)
             .unwrap_or(true);
         let visible = asset.is_some() || live2d.is_some();
-        // 旧版显式改基准时不会新建立绘, 但基准变了; 需要落一个关键帧把世界坐标挪过去。
+        // Legacy 口径下显式改基准时不会新建立绘, 但基准变了; 需要落一个关键帧把
+        // 世界坐标挪过去。
         let legacy_side_jump = !modern && side_changed && same_figure;
         // 只有身份变化才播入场动画 (引擎的 `isEntering`); 与 `snap_transform` 同一判据。
         let identity_switch = previous.is_none() || !same_figure || side_changed;
@@ -955,7 +994,7 @@ impl<'a> Compiler<'a> {
             } else {
                 // 换立绘(身份变化)时引擎会先移除旧 effect, 新立绘直接落在目标变换上,
                 // 入场动画只做 alpha 0 → 1; 同一立绘只改 transform 时才插值。
-                // 基准位置变化本身没有过渡, 旧版也要直接落到新基准, 否则会滑过去。
+                // 基准位置变化本身没有过渡, Legacy 口径也要直接落到新基准, 否则会滑过去。
                 self.plan.figures[track].keys.push(FigureKey {
                     t_us: self.time_us,
                     asset: asset.clone(),
@@ -968,7 +1007,7 @@ impl<'a> Compiler<'a> {
                     ),
                     alpha: transform.alpha.unwrap_or(1.0),
                     visible,
-                    // 旧版改基准是瞬间落位, 不应顺带淡入。
+                    // Legacy 口径改基准是瞬间落位, 不应顺带淡入。
                     enter_ms: if legacy_side_jump { 0 } else { enter_ms },
                     exit_ms,
                     figure_switch: modern && side_changed,
@@ -978,13 +1017,54 @@ impl<'a> Compiler<'a> {
             }
             // 引擎把 perform 时长改成退场动画时长, 自动播放会等它结束。
             let advance_ms = exit_animation.unwrap_or(advance_ms);
-            if sentence.forward == Forward::Continue {
-                self.blocked_until.remove(&id);
-                self.set_continue_at(advance_ms);
-            } else {
-                self.set_blocking(&id, advance_ms, true, true);
-            }
+            self.apply_perform_forward(&id, advance_ms, sentence.forward, true, true);
         }
+        let pose = self.figure_pose_update(previous, sentence, identity_same);
+        if visible && pose.explicit {
+            self.plan.figures[track].poses.push(FigurePose {
+                t_us: self.time_us,
+                motion_start_us: pose.motion_start_us,
+                expression_start_us: pose.expression_start_us,
+                motion: pose.motion.clone(),
+                expression: pose.expression.clone(),
+                blink: pose.blink,
+                focus: pose.focus,
+            });
+        }
+        if asset.is_some() || live2d.is_some() {
+            self.figures.insert(
+                id,
+                FigureState {
+                    track,
+                    asset,
+                    live2d,
+                    expression: pose.expression,
+                    motion: pose.motion,
+                    motion_start_us: pose.motion_start_us,
+                    expression_start_us: pose.expression_start_us,
+                    blink: pose.blink,
+                    focus: pose.focus,
+                    side: effective_side,
+                    transform,
+                },
+            );
+        } else {
+            self.figures.remove(&id);
+        }
+        Ok(())
+    }
+
+    /// 计算 `changeFigure` 之后的 Live2D 姿态。
+    ///
+    /// 同一身份下, 未写 `-expression/-motion/-blink/-focus` 时沿用旧状态; 换模型时
+    /// 清空。motion 只在名字变化或换模型时重新起播, expression 只在换表情或换模型时
+    /// 重新淡入, 否则动作会倒回第一帧、表情会重新淡入。
+    fn figure_pose_update(
+        &self,
+        previous: Option<&FigureState>,
+        sentence: &ChangeFigureSentence,
+        identity_same: bool,
+    ) -> FigurePoseUpdate {
         let requested_expression = sentence
             .expression
             .as_deref()
@@ -997,9 +1077,6 @@ impl<'a> Compiler<'a> {
             .map(str::to_owned);
         let requested_blink = sentence.blink;
         let requested_focus = sentence.focus;
-        // 同一身份下, 未写 `-expression/-motion/-blink/-focus` 时保留旧状态;
-        // 换模型时清空。只改表情的语句不能把 motion 状态一起清掉,
-        // 否则后续动作会从默认姿势开始。
         let expression = if identity_same {
             requested_expression
                 .clone()
@@ -1059,48 +1136,23 @@ impl<'a> Compiler<'a> {
         if let Some(update) = requested_focus.as_ref() {
             merge_focus(&mut focus, update);
         }
-        if visible
-            && (requested_motion.is_some()
+        FigurePoseUpdate {
+            expression,
+            motion,
+            motion_start_us,
+            expression_start_us,
+            blink,
+            focus,
+            explicit: requested_motion.is_some()
                 || requested_expression.is_some()
                 || requested_blink.is_some()
-                || requested_focus.is_some())
-        {
-            self.plan.figures[track].poses.push(FigurePose {
-                t_us: self.time_us,
-                motion_start_us,
-                expression_start_us,
-                motion: motion.clone(),
-                expression: expression.clone(),
-                blink,
-                focus,
-            });
+                || requested_focus.is_some(),
         }
-        if asset.is_some() || live2d.is_some() {
-            self.figures.insert(
-                id,
-                FigureState {
-                    track,
-                    asset,
-                    live2d,
-                    expression,
-                    motion,
-                    motion_start_us,
-                    expression_start_us,
-                    blink,
-                    focus,
-                    side: effective_side,
-                    transform,
-                },
-            );
-        } else {
-            self.figures.remove(&id);
-        }
-        Ok(())
     }
 
     fn set_transform(&mut self, sentence: &SetTransformSentence, line: usize) -> Result<()> {
         let duration_ms = sentence.duration.unwrap_or(500);
-        // 变换从语句执行处开始，在 duration 内完成；`-next` 只是不阻塞后续语句。
+        // 变换从语句执行处开始, 在 duration 内完成; `-next` 只是不阻塞后续语句。
         let at = self.time_us;
         let ease = sentence.ease.to_string();
         let target = sentence
@@ -1192,19 +1244,13 @@ impl<'a> Compiler<'a> {
 
         // `keep` 的演出不阻塞自动播放; `-continue` 例外——它要求演出结束时继续,
         // 即使 keep 也一样。非 `-parallel` 会卸载同目标旧演出, 截止时间随之覆盖。
-        if sentence.forward == Forward::Continue {
-            if !sentence.parallel {
-                self.blocked_until.remove(&blocking_target);
-            }
-            self.set_continue_at(duration_ms);
-        } else {
-            self.set_blocking(
-                &blocking_target,
-                duration_ms,
-                !sentence.keep,
-                !sentence.parallel,
-            );
-        }
+        self.apply_perform_forward(
+            &blocking_target,
+            duration_ms,
+            sentence.forward,
+            !sentence.keep,
+            !sentence.parallel,
+        );
         Ok(())
     }
 
@@ -1266,25 +1312,20 @@ impl<'a> Compiler<'a> {
     ) -> (Vec<BackgroundKey>, Transform) {
         let mut state = start.clone();
         let mut keys = Vec::with_capacity(frames.len());
-        let mut segment_start = t0;
-        for (index, frame) in frames.iter().enumerate() {
+        for (index, ((t_us, enter_ms), frame)) in
+            animation_steps(t0, frames).zip(frames).enumerate()
+        {
             state = merge_transform(&state, Some(&frame.transform));
-            // 关键帧的时间是"这一段的开始", `enter_ms` 是到达本帧还要往前走多久
-            // (渲染器 `key_progress` 的语义), 所以第 i 帧落在第 i-1 段结束处。
-            // 第一帧是起点状态 (`setStartState`), 立刻生效、时长不参与等待。
             keys.push(BackgroundKey {
-                t_us: segment_start,
+                t_us,
                 asset: asset.cloned(),
                 transform: scale_transform(&state, self.coordinate_scale),
                 alpha: state.alpha.unwrap_or(1.0),
-                enter_ms: if index == 0 { 0 } else { frame.duration_ms },
+                enter_ms,
                 exit_ms,
                 ease: frame.ease.clone(),
                 snap_transform: index == 0,
             });
-            if index > 0 {
-                segment_start = segment_start.saturating_add(Timing::ms(frame.duration_ms));
-            }
         }
         (keys, state)
     }
@@ -1300,11 +1341,12 @@ impl<'a> Compiler<'a> {
         let base_x = side_base(visual.side);
         let mut state = start.clone();
         let mut keys = Vec::with_capacity(frames.len());
-        let mut segment_start = t0;
-        for (index, frame) in frames.iter().enumerate() {
+        for (index, ((t_us, enter_ms), frame)) in
+            animation_steps(t0, frames).zip(frames).enumerate()
+        {
             state = merge_transform(&state, Some(&frame.transform));
             keys.push(FigureKey {
-                t_us: segment_start,
+                t_us,
                 asset: visual.asset.cloned(),
                 live2d: visual.live2d.cloned(),
                 expression: None,
@@ -1312,15 +1354,12 @@ impl<'a> Compiler<'a> {
                 transform: scale_transform(&with_base(&state, base_x), self.coordinate_scale),
                 alpha: state.alpha.unwrap_or(1.0),
                 visible: visual.visible,
-                enter_ms: if index == 0 { 0 } else { frame.duration_ms },
+                enter_ms,
                 exit_ms: visual.exit_ms,
                 figure_switch: visual.figure_switch && index == 0,
                 ease: frame.ease.clone(),
                 snap_transform: index == 0,
             });
-            if index > 0 {
-                segment_start = segment_start.saturating_add(Timing::ms(frame.duration_ms));
-            }
         }
         (keys, state)
     }
@@ -1524,14 +1563,13 @@ impl<'a> Compiler<'a> {
         else {
             return Ok(());
         };
-        if sentence.forward == Forward::Continue {
-            if !sentence.parallel {
-                self.blocked_until.remove(&target);
-            }
-            self.set_continue_at(total);
-        } else {
-            self.set_blocking(&target, total, !sentence.keep, !sentence.parallel);
-        }
+        self.apply_perform_forward(
+            &target,
+            total,
+            sentence.forward,
+            !sentence.keep,
+            !sentence.parallel,
+        );
         Ok(())
     }
 
@@ -1567,14 +1605,13 @@ impl<'a> Compiler<'a> {
         else {
             return Ok(());
         };
-        if sentence.forward == Forward::Continue {
-            if !sentence.parallel {
-                self.blocked_until.remove(&target);
-            }
-            self.set_continue_at(total);
-        } else {
-            self.set_blocking(&target, total, !sentence.keep, !sentence.parallel);
-        }
+        self.apply_perform_forward(
+            &target,
+            total,
+            sentence.forward,
+            !sentence.keep,
+            !sentence.parallel,
+        );
         Ok(())
     }
 
@@ -1613,12 +1650,7 @@ impl<'a> Compiler<'a> {
         // 所以这里只落一个终态关键帧, 起点由上一个关键帧提供。
         self.push_alpha_key(&target, self.time_us, alpha, duration, ease, line);
         // setComplexAnimation 没有 keep 参数, 引擎里 `blockingAuto` 恒为真。
-        if sentence.forward == Forward::Continue {
-            self.blocked_until.remove(&target);
-            self.set_continue_at(duration);
-        } else {
-            self.set_blocking(&target, duration, true, true);
-        }
+        self.apply_perform_forward(&target, duration, sentence.forward, true, true);
         Ok(())
     }
 
@@ -1737,7 +1769,7 @@ impl<'a> Compiler<'a> {
             end_us,
             path: path.clone(),
         });
-        // 视频音轨作为独立事件进入混音器；`include_audio=false` 时会被一起裁掉。
+        // 视频音轨作为独立事件进入混音器; `include_audio=false` 时会被一起裁掉。
         self.plan.audio.push(AudioEvent {
             start_us,
             end_us: Some(end_us),
@@ -1810,7 +1842,7 @@ impl<'a> Compiler<'a> {
     fn wait(&mut self, sentence: &WaitSentence) {
         self.time_us = self.time_us.saturating_add(Timing::ms(sentence.duration));
         // `wait` 的 perform 结束时引擎会 `continueSentence`: 结算所有非 hold 演出,
-        // 所以之前动画的自动播放阻塞到这里就失效了 (keep 演出不受影响, 本来也不阻塞)。
+        // 所以非 hold 演出登记的自动播放阻塞到这里就失效了 (keep 演出不阻塞自动播放)。
         self.clear_blocking();
     }
 
@@ -1881,7 +1913,7 @@ impl<'a> Compiler<'a> {
                 sentence.scene
             )));
         }
-        // 切场景会销毁舞台上的演出，旧场景的阻塞不应该拖住新场景的第一句。
+        // 切场景会销毁舞台上的演出, 旧场景的阻塞不应该拖住新场景的第一句。
         self.clear_blocking();
         self.change_scene_name(&sentence.scene);
         Ok(())
@@ -1914,7 +1946,7 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// 登记语音资源并探测时长；同一文件只探测一次，结果缓存在资源表里。
+    /// 登记语音资源并探测时长; 同一文件只探测一次, 结果缓存在资源表里。
     fn vocal_asset(&mut self, raw: &str) -> Result<(String, u64)> {
         let path = self.add_asset("vocal", raw, AssetKind::Vocal)?;
         if let Some(duration) = self
@@ -1944,15 +1976,19 @@ impl<'a> Compiler<'a> {
             .get_or_resolve(kind_dir, raw, || project.asset_path(kind_dir, raw))
     }
 
+    /// 把资源绝对路径转成计划里的资源键: 相对 `game/`、正斜杠分隔。
+    fn asset_key(&self, path: &Path) -> String {
+        path.strip_prefix(self.project.game_dir())
+            .unwrap_or(path)
+            .to_string_lossy()
+            .replace('\\', "/")
+    }
+
     fn add_asset(&mut self, kind_dir: &str, raw: &str, kind: AssetKind) -> Result<String> {
         let path = self
             .resolve_asset(kind_dir, raw)
             .ok_or_else(|| Error::Unsupported(format!("资源不存在: {raw} ({kind_dir})")))?;
-        let relative = path
-            .strip_prefix(self.project.game_dir())
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .replace('\\', "/");
+        let relative = self.asset_key(&path);
         self.plan
             .assets
             .entry(relative.clone())
@@ -1976,7 +2012,7 @@ impl<'a> Compiler<'a> {
     }
 }
 
-/// 把缺失素材清单压成一行提示：真实工程可能缺几百个文件，整份清单塞进
+/// 把缺失素材清单压成一行提示: 真实工程可能缺几百个文件, 整份清单塞进
 /// 一条 warning 会让 UI 无法阅读。
 fn describe_missing(missing: &[String]) -> String {
     const SHOWN: usize = 5;
@@ -1993,15 +2029,31 @@ fn describe_missing(missing: &[String]) -> String {
     }
 }
 
-/// 按时间键稳定排序，并在 debug 构建下自检单调不减。
+/// 按时间键稳定排序, 并在 debug 构建下自检单调不减。
 ///
-/// `sort_by_key` 是稳定排序；这里刻意不用 `sort_unstable_by_key`。
+/// `sort_by_key` 是稳定排序; 这里刻意不用 `sort_unstable_by_key`。
 fn sort_time_keys<T>(keys: &mut [T], t_us: impl Fn(&T) -> u64) {
     keys.sort_by_key(&t_us);
     debug_assert!(keys.is_sorted_by_key(t_us), "时间键排序后仍然非单调");
 }
 
-/// 视频时长由 C++ 渲染器的 Media Foundation 实现；计划编译阶段只消费结果。
+/// 动画帧在时间线上的落点: 每帧的 `(开始时刻, 到达本帧的时长)`。
+///
+/// 关键帧的 `t_us` 是这段过渡的开始, `enter_ms` 是到达本帧还要往前走多久 (渲染器
+/// `key_progress` 的语义): 第一帧是起点状态 (`setStartState`), 立刻生效、时长不参与
+/// 等待, 后续每帧落在上一帧过渡的结束处。
+fn animation_steps(t0: u64, frames: &[AnimationFrame]) -> impl Iterator<Item = (u64, u32)> + '_ {
+    let mut at = t0;
+    frames.iter().enumerate().map(move |(index, frame)| {
+        let step = (at, if index == 0 { 0 } else { frame.duration_ms });
+        if index > 0 {
+            at = at.saturating_add(Timing::ms(frame.duration_ms));
+        }
+        step
+    })
+}
+
+/// 视频时长由 C++ 渲染器的 Media Foundation 实现; 计划编译阶段只消费结果。
 fn probe_video_duration(path: &Path) -> std::result::Result<u64, String> {
     #[cfg(windows)]
     {
@@ -2014,9 +2066,9 @@ fn probe_video_duration(path: &Path) -> std::result::Result<u64, String> {
     }
 }
 
-/// 音频时长由 C++ 渲染器里与混音器相同的解码器提供；计划编译阶段只消费结果。
+/// 音频时长由 C++ 渲染器里与混音器相同的解码器提供; 计划编译阶段只消费结果。
 ///
-/// 非 Windows 上渲染器不存在、导出本身也不可用；这里返回 0 让计划仍能编译。
+/// 非 Windows 上渲染器不存在、导出本身也不可用; 这里返回 0 让计划仍能编译。
 fn probe_audio_duration(path: &Path) -> std::result::Result<u64, String> {
     #[cfg(windows)]
     {
@@ -2160,7 +2212,7 @@ fn volume(value: Option<u32>) -> f32 {
     value.unwrap_or(100).min(100) as f32 / 100.0
 }
 
-/// 用户音量设置（0–100）→ 混音增益。
+/// 用户音量设置(0–100)→ 混音增益。
 fn percent(value: u8) -> f32 {
     f32::from(value.min(100)) / 100.0
 }

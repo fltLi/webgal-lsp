@@ -42,7 +42,9 @@ impl AnimationFrame {
 /// 动画不可用的原因; `code` 直接进 `plan.warnings`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnimationProblem {
+    /// warning 码 (`WG_ANIMATION_FORMAT` / `WG_ANIMATION_FILE`)。
     pub code: &'static str,
+    /// 面向用户的失败说明。
     pub message: String,
 }
 
@@ -142,8 +144,8 @@ struct RawFrame {
 
 /// 解析一份动画文件。
 ///
-/// 目前只认 v1 (顶层数组); v2 (`{ "version": 2, "keyframes": [...] }`) 的
-/// `relative` / `inherit` 语义与 v1 不同, 在没对照过行为之前不猜。
+/// 只接受 v1 (顶层数组); v2 (`{ "version": 2, "keyframes": [...] }`) 的
+/// `relative` / `inherit` 语义与 v1 不同, 按 v1 解释会算错关键帧, 所以直接报不支持。
 fn parse_animation(text: &str) -> Result<Vec<AnimationFrame>, AnimationProblem> {
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| AnimationProblem::format(format!("JSON 解析失败: {error}")))?;

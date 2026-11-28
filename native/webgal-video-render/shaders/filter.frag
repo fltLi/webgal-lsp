@@ -23,6 +23,14 @@
 //  14 Shockwave   pixi-filters ShockwaveFilter (环形折射)
 //  15 Godray      pixi-filters GodrayFilter (体积光)
 //  16 Glitch      pixi-filters GlitchFilter (切片错位)
+//
+// 17 SmaaEdge / 18 SmaaWeights / 19 SmaaBlend 是整帧收尾的 SMAA 1x 三个 pass,
+// 不属于 per-layer 滤镜链 (实现与说明见文件末尾 "SMAA 1x" 段)。
+//
+// 输入: set 0 binding 0 = 主输入, binding 1 = 第二输入 (泛光时是模糊亮部, SMAA blend
+// 时是权重图), binding 2/3 = SMAA 的 area/search LUT。push constant 四组 params 的
+// 含义按 `kind` 复用, 槽位与 renderer.cpp 的 `FilterStep` 对齐; 一个 layer 的 pass
+// 顺序由 `build_filter_chain` 生成, SMAA 在整帧最后按 边缘 → 权重 → 邻域混合 执行。
 layout(constant_id = 0) const int kKind = 0;
 layout(constant_id = 1) const bool kFastFxaa = false;
 
@@ -127,8 +135,8 @@ vec4 bevel() {
     return vec4(color.rgb, color.a);
 }
 
-/// FXAA, 逐行对齐 `@pixi/filter-fxaa` 6.5.10 的内核 (glsl 里没有低对比度提前返回,
-/// 也没有混回原图的比例 —— 这两条都是我们早先自己加的, 会让抗锯齿效果弱于 pixi)。
+/// FXAA, 逐行对齐 `@pixi/filter-fxaa` 6.5.10 的内核: 不做低对比度提前返回, 也不削减
+/// 混回原图的比例 (这两条都会让抗锯齿弱于 pixi, 所以不实现)。
 vec3 fxaa(sampler2D tex, vec2 uv) {
     vec2 texel = 1.0 / vec2(textureSize(tex, 0));
     vec3 rgb_m = texture(tex, uv).rgb;
@@ -445,8 +453,8 @@ vec4 godray() {
     return texture(in_texture, v_uv) + mist;
 }
 
-/// pixi-filters GlitchFilter. 引擎用 canvas 噪声纹理算位移, 这里按维护者的决定改成
-/// hash 噪声: 观感一致、逐像素不同, 但不需要额外资源且天然可复现。
+/// pixi-filters GlitchFilter. 引擎用 canvas 噪声纹理算位移, 这里用 hash 噪声代替:
+/// 观感一致、逐像素不同, 且不需要额外资源、天然可复现。
 /// 参数: slices/offset/direction/seed, 尺寸 (宽, 高)。
 vec4 glitch() {
     vec2 dimensions = pc.params4.xy;

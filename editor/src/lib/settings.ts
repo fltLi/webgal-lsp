@@ -52,9 +52,9 @@ export interface VideoExportPreferences {
   encoder: string;
   /** 导出内容: 视频+音频 / 仅视频 / 仅音频。 */
   content: 'video-audio' | 'video' | 'audio';
-  /** 用户设置的背景音乐音量（0–100），对应 WebGAL bgmVolume。 */
+  /** 用户设置的背景音乐音量 (0–100), 对应 WebGAL bgmVolume。 */
   bgmVolume: string;
-  /** 用户设置的语音音量（0–100），对应 WebGAL vocalVolume。 */
+  /** 用户设置的语音音量 (0–100), 对应 WebGAL vocalVolume。 */
   vocalVolume: string;
   fontScale: string;
   autoSpeed: string;
@@ -63,11 +63,11 @@ export interface VideoExportPreferences {
   enableFilters: boolean;
   includeStage: boolean;
   includeUi: boolean;
-  /** 抗锯齿档位：off / standard / fast / ssaa2 / msaa4 / smaa。 */
+  /** 抗锯齿档位: off / standard / fast / ssaa2 / msaa4 / smaa。 */
   fxaa: string;
-  /** 起始场景是否跟随编辑器当前打开的场景；false 时用项目默认起始场景。 */
+  /** 起始场景是否跟随编辑器当前打开的场景; false 时用项目默认起始场景。 */
   lockStartScene: boolean;
-  /** 上次选择的导出目录；空串表示"跟随项目目录"。 */
+  /** 上次选择的导出目录; 空串表示"跟随项目目录"。 */
   outputDirectory: string;
 }
 
@@ -133,7 +133,7 @@ export const defaultSettings: Settings = {
     content: 'video-audio',
     bgmVolume: '25',
     vocalVolume: '100',
-    // 导出正文默认偏大：720p 下按模板原尺寸会显得偏小。
+    // 导出正文默认偏大: 720p 下按模板原尺寸会显得偏小。
     fontScale: '1.15',
     autoSpeed: '12',
     textSpeed: '24',
@@ -141,7 +141,7 @@ export const defaultSettings: Settings = {
     enableFilters: true,
     includeStage: true,
     includeUi: true,
-    // SMAA 是保边与成本之间最平衡的一档：比 FXAA 边缘干净，又不像 SSAA 那样按 4 倍显存渲染。
+    // SMAA 是保边与成本之间最平衡的一档: 比 FXAA 边缘干净, 又不像 SSAA 那样按 4 倍显存渲染。
     fxaa: 'smaa',
     lockStartScene: true,
     outputDirectory: '',

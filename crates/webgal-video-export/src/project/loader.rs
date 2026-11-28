@@ -29,7 +29,7 @@ pub const DEFAULT_STAGE_SIZE: (u32, u32) = (2560, 1440);
 pub struct GameConfig {
     /// 游戏标题。
     pub title: Option<String>,
-    /// 全部配置项，同名键后者覆盖前者。
+    /// 全部配置项, 同名键后者覆盖前者。
     pub values: BTreeMap<String, String>,
 }
 
@@ -45,7 +45,7 @@ impl GameConfig {
         }
     }
 
-    /// 舞台尺寸；与 `Project::stage_size` 同一套读取规则（缺省/非法值回落到默认）。
+    /// 舞台尺寸; 与 `Project::stage_size` 同一套读取规则(缺省/非法值回落到默认)。
     pub fn stage_size(&self) -> (u32, u32) {
         let read = |key: &str, fallback: u32| {
             self.values
@@ -63,8 +63,8 @@ impl GameConfig {
 
 /// 一个场景文件。
 ///
-/// 解析是惰性的：`Project::open` 只登记路径，第一次访问某个场景时才读文件并解析。
-/// 导出通常只走少数场景，没必要为整棵目录付解析成本；解析错误也会缓存，重复访问不会
+/// 解析是惰性的: `Project::open` 只登记路径, 第一次访问某个场景时才读文件并解析。
+/// 导出通常只走少数场景, 没必要为整棵目录付解析成本; 解析错误也会缓存, 重复访问不会
 /// 反复读盘。
 #[derive(Debug)]
 pub struct SceneEntry {
@@ -76,7 +76,7 @@ pub struct SceneEntry {
 }
 
 impl SceneEntry {
-    /// 解析后的场景；首次访问才读盘。
+    /// 解析后的场景; 首次访问才读盘。
     pub fn scene(&self) -> Result<&Scene> {
         match self.scene.get_or_init(|| {
             fs::read_to_string(&self.path)
@@ -88,7 +88,7 @@ impl SceneEntry {
         }
     }
 
-    /// 语句列表；行号由调用方按需加 1。
+    /// 语句列表; 行号由调用方按需加 1。
     pub fn sentence_list(&self) -> Result<&[SentenceInfo<'_>]> {
         Ok(self.scene()?.sentences())
     }
@@ -103,15 +103,18 @@ impl SceneEntry {
     }
 }
 
-/// 项目目录与配置；不解析任何场景脚本。
+/// 项目目录与配置; 不解析任何场景脚本。
 struct ProjectLayout {
     root: PathBuf,
     config: GameConfig,
     scene_dir: PathBuf,
 }
 
-/// 解析项目根目录（或直接指向 `game/` 的路径）并读取 `game/config.txt`。
-fn load_layout(path: impl Into<PathBuf>) -> Result<ProjectLayout> {
+/// 定位项目根目录与 `game/` 目录。
+///
+/// 接受两种输入: 含 `game/` 的项目根, 或直接指向 `game/` 的路径; 两种都会
+/// canonicalize, 后续所有路径都基于绝对路径。
+fn locate_game(path: impl Into<PathBuf>) -> Result<(PathBuf, PathBuf)> {
     let input = path.into();
     if !input.is_dir() {
         return Err(Error::InvalidProject {
@@ -125,9 +128,10 @@ fn load_layout(path: impl Into<PathBuf>) -> Result<ProjectLayout> {
     })?;
 
     let direct_game = input.join("game");
-    let (root, game_dir) = if direct_game.is_dir() {
-        (input.clone(), direct_game)
-    } else if input
+    if direct_game.is_dir() {
+        return Ok((input, direct_game));
+    }
+    if input
         .file_name()
         .is_some_and(|name| name.eq_ignore_ascii_case("game"))
         && input.join("config.txt").is_file()
@@ -136,18 +140,20 @@ fn load_layout(path: impl Into<PathBuf>) -> Result<ProjectLayout> {
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| input.clone());
-        (root, input.clone())
-    } else {
-        return Err(Error::InvalidProject {
-            path: input,
-            missing: "game/".to_owned(),
-        });
-    };
+        return Ok((root, input));
+    }
+    Err(Error::InvalidProject {
+        path: input,
+        missing: "game/".to_owned(),
+    })
+}
 
+/// 读取 `game/config.txt`; 缺失时以项目根 `root` 作为错误里的路径。
+fn read_game_config(root: &Path, game_dir: &Path) -> Result<GameConfig> {
     let config_path = game_dir.join("config.txt");
     if !config_path.is_file() {
         return Err(Error::InvalidProject {
-            path: root,
+            path: root.to_path_buf(),
             missing: "game/config.txt".to_owned(),
         });
     }
@@ -155,7 +161,13 @@ fn load_layout(path: impl Into<PathBuf>) -> Result<ProjectLayout> {
         path: config_path.clone(),
         source,
     })?;
-    let config = GameConfig::from_config(&Config::from_str(&config_text));
+    Ok(GameConfig::from_config(&Config::from_str(&config_text)))
+}
+
+/// 解析项目根目录（或直接指向 `game/` 的路径）并读取 `game/config.txt`。
+fn load_layout(path: impl Into<PathBuf>) -> Result<ProjectLayout> {
+    let (root, game_dir) = locate_game(path)?;
+    let config = read_game_config(&root, &game_dir)?;
 
     let scene_dir = game_dir.join("scene");
     if !scene_dir.is_dir() {
@@ -172,7 +184,7 @@ fn load_layout(path: impl Into<PathBuf>) -> Result<ProjectLayout> {
     })
 }
 
-/// 列出 `game/scene/*.txt`（名称按字典序，使用 `/` 分隔）。
+/// 列出 `game/scene/*.txt`(名称按字典序, 使用 `/` 分隔)。
 fn scene_files(scene_dir: &Path) -> Result<Vec<(String, PathBuf)>> {
     let mut files = Vec::new();
     for entry in WalkDir::new(scene_dir).max_depth(1).follow_links(false) {
@@ -200,17 +212,19 @@ fn scene_files(scene_dir: &Path) -> Result<Vec<(String, PathBuf)>> {
     Ok(files)
 }
 
-/// 导出对话框用的轻量项目信息：只列场景名与舞台尺寸，不读脚本内容。
+/// 导出对话框用的轻量项目信息: 只列场景名与舞台尺寸, 不读脚本内容。
 ///
-/// `Project::open` 会读并解析所有场景（500 个场景、6 MB 脚本约 0.6 s）；
-/// 打开对话框只需要场景列表与舞台尺寸，用这个就不必先付解析成本。
+/// `Project::open` 会读并解析所有场景(500 个场景、6 MB 脚本约 0.6 s);
+/// 打开对话框只需要场景列表与舞台尺寸, 用这个就不必先付解析成本。
 #[derive(Debug, Clone)]
 pub struct ProjectListing {
+    /// 场景名列表 (相对 `game/scene/`, 带 `.txt`), 按字典序。
     pub scenes: Vec<String>,
+    /// 舞台尺寸 (`Stage_Width` × `Stage_Height`)。
     pub stage_size: (u32, u32),
 }
 
-/// 只扫描场景目录与 `config.txt`，不解析脚本。
+/// 只扫描场景目录与 `config.txt`, 不解析脚本。
 pub fn list_scenes(path: impl Into<PathBuf>) -> Result<ProjectListing> {
     let layout = load_layout(path)?;
     let scenes: Vec<String> = scene_files(&layout.scene_dir)?
@@ -242,50 +256,8 @@ pub struct Project {
 impl Project {
     /// 打开项目根目录 (包含 `game/`), 也接受直接指向 `game/` 的路径.
     pub fn open(path: impl Into<PathBuf>) -> Result<Self> {
-        let input = path.into();
-        if !input.is_dir() {
-            return Err(Error::InvalidProject {
-                path: input,
-                missing: "目录".to_owned(),
-            });
-        }
-        let input = fs::canonicalize(&input).map_err(|source| Error::Io {
-            path: input,
-            source,
-        })?;
-
-        let direct_game = input.join("game");
-        let (root, game_dir) = if direct_game.is_dir() {
-            (input.clone(), direct_game)
-        } else if input
-            .file_name()
-            .is_some_and(|name| name.eq_ignore_ascii_case("game"))
-            && input.join("config.txt").is_file()
-        {
-            let root = input
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| input.clone());
-            (root, input.clone())
-        } else {
-            return Err(Error::InvalidProject {
-                path: input,
-                missing: "game/".to_owned(),
-            });
-        };
-
-        let config_path = game_dir.join("config.txt");
-        if !config_path.is_file() {
-            return Err(Error::InvalidProject {
-                path: root,
-                missing: "game/config.txt".to_owned(),
-            });
-        }
-        let config_text = fs::read_to_string(&config_path).map_err(|source| Error::Io {
-            path: config_path.clone(),
-            source,
-        })?;
-        let config = GameConfig::from_config(&Config::from_str(&config_text));
+        let (root, game_dir) = locate_game(path)?;
+        let config = read_game_config(&root, &game_dir)?;
 
         let scene_dir = game_dir.join("scene");
         if !scene_dir.is_dir() {
@@ -296,25 +268,7 @@ impl Project {
         }
 
         let mut scenes = BTreeMap::new();
-        for entry in WalkDir::new(&scene_dir).max_depth(1).follow_links(false) {
-            let entry = entry.map_err(|error| Error::Io {
-                path: scene_dir.clone(),
-                source: std::io::Error::other(error),
-            })?;
-            if !entry.file_type().is_file()
-                || !entry
-                    .path()
-                    .extension()
-                    .is_some_and(|extension| extension.eq_ignore_ascii_case("txt"))
-            {
-                continue;
-            }
-            let path = entry.into_path();
-            let name = path
-                .strip_prefix(&scene_dir)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
+        for (name, path) in scene_files(&scene_dir)? {
             scenes.insert(
                 name.clone(),
                 SceneEntry {

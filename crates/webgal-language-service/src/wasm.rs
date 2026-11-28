@@ -1,4 +1,11 @@
 //! 单场景语言服务 WASM 封装
+//!
+//! 本文件只随 `wasm32` 目标编译, 宿主目标下 clippy 与 `cargo check` 都看不到它 ——
+//! 改动后要单独跑 `cargo check -p webgal-language-service --features simulate-diagnose
+//! --target wasm32-unknown-unknown`, 且不新增告警。
+//!
+//! 新增一项语言能力的完整落点是四处: `service/` 下的实现 → `webgal-language-server`
+//! 的能力位与 `--disable-*` 开关 → 本文件的封装 → 消费方 (`editor/src/lsp/` 或 playground)。
 
 use std::ops::Deref;
 

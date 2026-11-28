@@ -3,15 +3,15 @@
 //! 导出配置。
 //!
 //! 这里只保留编译计划真正消费的字段。编码器、输出路径、日志等运行期参数属于
-//! `webgal-video-render-sys::RenderOptions`，不进入计划。
+//! `webgal-video-render-sys::RenderOptions`, 不进入计划。
 
 use serde::{Deserialize, Serialize};
 
-/// 默认视频宽度。
+/// 默认视频宽度; 1080p 档在 2560×1440 的默认舞台上按 16:9 等比缩放, 是导出预设的基准。
 pub const DEFAULT_WIDTH: u32 = 1920;
 /// 默认视频高度。
 pub const DEFAULT_HEIGHT: u32 = 1080;
-/// 默认帧率。
+/// 默认帧率; WebGAL 的演出时长按毫秒计算, 30fps 已能覆盖它的动画节奏, 再高只增加体积。
 pub const DEFAULT_FPS: u32 = 30;
 
 /// 完整导出配置。
@@ -27,21 +27,21 @@ pub struct ExportConfig {
     pub layers: LayerConfig,
     /// 是否输出音频轨。
     pub include_audio: bool,
-    /// 用户设置的背景音乐音量（0–100），对应 WebGAL `bgmVolume`。
+    /// 用户设置的背景音乐音量(0–100), 对应 WebGAL `bgmVolume`。
     pub bgm_volume: u8,
-    /// 用户设置的语音音量（0–100），对应 WebGAL `vocalVolume`。
+    /// 用户设置的语音音量(0–100), 对应 WebGAL `vocalVolume`。
     pub vocal_volume: u8,
-    /// 文本框字号缩放（1.0 为模板原尺寸）。
+    /// 文本框字号缩放(1.0 为模板原尺寸)。
     pub font_scale: f32,
-    /// 播放速度（1.0 为原速）。
+    /// 播放速度(1.0 为原速)。
     pub playback_speed: f32,
     /// `changeFigure` 的立绘身份判定口径。
     pub figure_side: FigureSideMode,
-    /// 关闭舞台滤镜（倒角/泛光）。
+    /// 关闭舞台滤镜(倒角/泛光)。
     pub disable_filters: bool,
     /// 用户标记"在此停止"的语句, 键为 `scene:line`。
     ///
-    /// 目前只对 `changeScene` / `callScene` 生效: 命中时计划在该语句处收尾,
+    /// 只对 `changeScene` / `callScene` 生效: 命中时计划在该语句处收尾,
     /// 语句本身不执行。与 `choices.overrides` 一样属于单次导出的路线选择。
     pub stops: std::collections::BTreeSet<String>,
 }
@@ -69,13 +69,13 @@ impl Default for ExportConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VideoConfig {
-    /// 输出宽度（像素）；`auto_width` 为真时由舞台宽高比推导。
+    /// 输出宽度(像素); `auto_width` 为真时由舞台宽高比推导。
     pub width: u32,
-    /// 输出高度（像素）。
+    /// 输出高度(像素)。
     pub height: u32,
     /// 宽度跟随 `game/config.txt` 的 `Stage_Width/Stage_Height`。
     ///
-    /// 界面只让用户选高度；画幅必须与舞台一致，否则 2560×1440 的构图会被拉伸。
+    /// 界面只让用户选高度; 画幅必须与舞台一致, 否则 2560×1440 的构图会被拉伸。
     pub auto_width: bool,
     /// 输出帧率。
     pub fps: u32,
@@ -94,28 +94,28 @@ impl Default for VideoConfig {
 
 /// `changeFigure` 的立绘身份判定口径。
 ///
-/// 两种口径只在“同一个自由立绘 `-id` 再次声明、但没重复写位置”时不同：`Modern` 把位置
-/// （含默认 `center`）也算进身份，于是视为换了一个基准位置的新立绘，清掉旧 effect 并从
-/// 默认变换重新开始；`Legacy` 只比较图片/模型地址，位置缺省时沿用旧基准。
+/// 两种口径只在“同一个自由立绘 `-id` 再次声明、但没重复写位置”时不同: `Modern` 把位置
+/// (含默认 `center`)也算进身份, 于是视为换了一个基准位置的新立绘, 清掉旧 effect 并从
+/// 默认变换重新开始; `Legacy` 只比较图片/模型地址, 位置缺省时沿用旧基准。
 ///
-/// 导出不做 WebGAL 版本检测，按 Ink 自己的口径固定，默认 [`FigureSideMode::Modern`]。
+/// 导出不做 WebGAL 版本检测, 按 Ink 自己的口径固定, 默认 [`FigureSideMode::Modern`]。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FigureSideMode {
-    /// 只有图片/Live2D 模型变化才算换立绘，位置缺省沿用旧基准。
+    /// 只有图片/Live2D 模型变化才算换立绘, 位置缺省沿用旧基准。
     Legacy,
-    /// 位置（含默认 center）参与身份判定。
+    /// 位置(含默认 center)参与身份判定。
     #[default]
     Modern,
 }
 
-/// 文本/演出时间参数，单位毫秒。
+/// 文本/演出时间参数, 单位毫秒。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TimingConfig {
-    /// WebGAL 文本速度（0–100）。
+    /// WebGAL 文本速度(0–100)。
     pub text_speed: u8,
-    /// WebGAL 自动播放速度（0–100）。
+    /// WebGAL 自动播放速度(0–100)。
     pub auto_speed: u8,
     /// 语音结束后的额外停留时间。
     pub voice_tail_ms: u32,
@@ -144,7 +144,7 @@ impl Default for TimingConfig {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChoiceConfig {
-    /// 非交互时的默认选项：`first` / `last` / `defaultChoice`。
+    /// 非交互时的默认选项: `first` / `last` / `defaultChoice`。
     pub default: ChoiceDefault,
     /// 按 `scene:line` 覆盖选项下标。
     pub overrides: std::collections::BTreeMap<String, usize>,

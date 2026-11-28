@@ -11,6 +11,7 @@ add_executable(webgal-render-tests
     live2d_test.cpp
     render_test.cpp
     shaders_test.cpp
+    test_support.hpp
     video_test.cpp
     vulkan_loader_test.cpp
     wav_test.cpp
@@ -22,7 +23,7 @@ target_link_libraries(webgal-render-tests
         Catch2::Catch2WithMain
 )
 
-# 测试会直接包含内部头 (live2d/core_loader.hpp, shaders/embedded_shaders.hpp).
+# 测试会直接包含内部头 (live2d/core_loader.hpp, shaders/embedded_shaders.hpp)。
 target_include_directories(webgal-render-tests PRIVATE ${WEBGAL_RENDER_INTERNAL_INCLUDES})
 
 include(Catch)

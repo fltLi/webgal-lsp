@@ -101,7 +101,7 @@ interface AppStateShape {
   tabs: WorkbenchTabItem[];
   /** 当前活动选项卡 id; `null` 表示没有打开任何选项卡 */
   activeTabId: string | null;
-  /** 最近使用过的 tab 历史，用于 ctrl+tab / 前后切换 */
+  /** 最近使用过的 tab 历史, 用于 ctrl+tab / 前后切换 */
   tabHistory: string[];
   /** 已打开文档 (仅场景/文件选项卡有对应文档) */
   documents: OpenDocument[];

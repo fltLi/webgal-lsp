@@ -7,7 +7,7 @@ pub mod lsp;
 pub mod preview;
 pub mod snapshot;
 pub mod startup;
-// 视频导出目前只支持 Windows; 其他平台走 stub
+// 视频导出只在 Windows + `video-export` 特性下可用; 其他构建走同签名 stub
 #[cfg(all(feature = "video-export", windows))]
 pub mod video_export;
 #[cfg(not(all(feature = "video-export", windows)))]

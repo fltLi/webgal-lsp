@@ -27,11 +27,11 @@
 #include "pipeline/export.hpp"
 #include "stage/renderer.hpp"
 
-// 本文件在全局命名空间里实现 C ABI, 这两个路径工具要显式引入.
+// 本文件在全局命名空间里实现 C ABI, 这两个路径工具要显式引入。
 using webgal::from_utf8;
 using webgal::to_utf8;
 
-/// opaque 计划的真实定义; 只在 C++ 侧可见.
+/// opaque 计划的真实定义; 只在 C++ 侧可见。
 struct WebgalPlan {
     webgal::job::Plan plan;
 };
@@ -44,7 +44,7 @@ using Status = int;
     return value != nullptr && value[0] != '\0';
 }
 
-/// 按 UTF-8 码点切分；非法序列按单字节处理（与渲染器的容错口径一致）。
+/// 按 UTF-8 码点切分; 非法序列按单字节处理 (与渲染器的容错口径一致)。
 void append_text_run(std::vector<webgal::job::TextChar>& chars, std::string_view text) {
     for (std::size_t index = 0; index < text.size();) {
         const auto lead = static_cast<unsigned char>(text[index]);
@@ -367,7 +367,7 @@ WebgalPlan* webgal_plan_create(void) {
 }
 
 void webgal_plan_destroy(WebgalPlan* plan) {
-    // job::Plan 的析构是 noexcept, 这里不再额外 try/catch, 免得掩盖真正的 bug.
+    // job::Plan 的析构是 noexcept, 故意不加 try/catch, 免得掩盖真正的 bug。
     delete plan;
 }
 
@@ -606,7 +606,7 @@ int webgal_plan_add_text_char(WebgalPlan* plan, const char* text) {
 }
 
 int webgal_plan_add_text_run(WebgalPlan* plan, const char* text) {
-    // 空行是合法的（只建空 `TextLine`），所以这里只挡空指针。
+    // 空行是合法的 (只建空 `TextLine`), 所以这里只挡空指针。
     if (plan == nullptr || plan->plan.texts.empty() || text == nullptr) {
         return WEBGAL_STATUS_PLAN_INCOMPLETE;
     }

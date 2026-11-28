@@ -4,7 +4,7 @@
 
 /// 生成 `seconds` 秒、8kHz 单声道 16-bit PCM 的静音 WAV。
 ///
-/// 让语音时长可预测，同时保证 C++ 侧的解码器能真正读出帧数。
+/// 让语音时长可预测, 同时保证 C++ 侧的解码器能真正读出帧数。
 pub fn silence_wav(seconds: u32) -> Vec<u8> {
     const SAMPLE_RATE: u32 = 8_000;
     const CHANNELS: u16 = 1;
