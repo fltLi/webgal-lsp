@@ -6,5 +6,7 @@ node_modules/
 .svelte-kit/
 __pycache__/
 *.log
+# scripts/source-composition.py 的默认产物 (CI 里作为 artifact 上传)
+source-composition.html
 **/Live2DCubismCore.dll
 **/Live2DCubismCore.lib

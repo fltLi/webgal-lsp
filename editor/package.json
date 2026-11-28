@@ -11,6 +11,7 @@
     "type-check:tests": "tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check": "bun run format-check && bun run lint && bun run type-check && bun run test",
     "format": "prettier --plugin=prettier-plugin-svelte --write \"src/**/*.{ts,svelte,css}\" \"tests/**/*.ts\" \"scripts/**/*.mjs\" \"*.{json,js,cjs,mjs,ts}\"",
     "format-check": "prettier --plugin=prettier-plugin-svelte --check \"src/**/*.{ts,svelte,css}\" \"tests/**/*.ts\" \"scripts/**/*.mjs\" \"*.{json,js,cjs,mjs,ts}\"",
     "dev": "vite dev",

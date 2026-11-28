@@ -68,7 +68,7 @@ jobs:
         if: matrix.os == 'windows-latest'
 
       # 缓存 key 同时包含 vcpkg.json 的 builtin-baseline 与 manifest 哈希;
-      # action 负责在镜像的 vcpkg 里解析（必要时拉取）这个 baseline。
+      # action 负责在镜像的 vcpkg 里解析 (必要时拉取) 这个 baseline。
       - uses: ./.github/actions/setup-vcpkg
         if: matrix.os == 'windows-latest'
         id: vcpkg
@@ -94,7 +94,7 @@ jobs:
           }
           if (-not $env:VCPKG_INSTALLATION_ROOT -and
               -not (Get-Command vcpkg -ErrorAction SilentlyContinue)) {
-            throw "找不到 vcpkg（VCPKG_INSTALLATION_ROOT 或 PATH）: 渲染器依赖 catch2/stb/drlibs/nlohmann-json"
+            throw "找不到 vcpkg (VCPKG_INSTALLATION_ROOT 或 PATH): 渲染器依赖 catch2/stb/drlibs/nlohmann-json"
           }
 
       - uses: actions/setup-node@v4

@@ -7,6 +7,7 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["main"]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -17,11 +18,68 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Rust 侧: clippy 与 test 共享同一个 target/ 缓存, 所以放在一个 job 里跑完
-  rust:
-    name: Rust (fmt + clippy + test)
+  # 先判断改动落在哪些区域: Windows 的两条重 job (要装 Vulkan/LLVM 并编 C++) 只在
+  # 相关路径变动时运行。判定失败一律按"全部变动"处理, 宁可多跑不可漏跑。
+  changes:
+    name: Detect changes
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.classify.outputs.rust }}
+      web: ${{ steps.classify.outputs.web }}
+      native: ${{ steps.classify.outputs.native }}
+      video_rust: ${{ steps.classify.outputs.video_rust }}
+      playground: ${{ steps.classify.outputs.playground }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 需要 merge-base 才能算出 PR 的改动集合
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: classify
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="origin/${{ github.base_ref }}"
+          else
+            base="HEAD^"
+          fi
+
+          # 拿不到 diff (浅克隆 / 强制推送 / 仓库首个提交) 时按"全部变动"处理。
+          if ! files=$(git diff --name-only "$base"...HEAD 2>/dev/null) || [ -z "$files" ]; then
+            files="__ALL__"
+          fi
+          echo "改动文件:"; printf '%s\n' "$files"
+
+          # 用 bash 正则而不是 `grep -q`: 后者在 set -o pipefail 下会因为上游 SIGPIPE
+          # 返回 141, 把命中误判成未命中。
+          matches() {
+            if [ "$files" = "__ALL__" ]; then return 0; fi
+            while IFS= read -r line; do
+              if [[ "$line" =~ $1 ]]; then return 0; fi
+            done <<< "$files"
+            return 1
+          }
+
+          # 动到 CI 自身或 .github/actions 时所有区域都算命中, 免得改坏过滤规则却测不出来。
+          {
+            echo "rust=$(matches '^(crates/|Cargo\.(toml|lock)$|\.github/|rust-toolchain)' && echo true || echo false)"
+            echo "web=$(matches '^(editor/|packages/|\.github/)' && echo true || echo false)"
+            echo "native=$(matches '^(native/|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|\.clang-(format|tidy)$|\.github/)' && echo true || echo false)"
+            echo "video_rust=$(matches '^(native/|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|crates/webgal-video-|editor/src-tauri/|Cargo\.(toml|lock)$|\.github/)' && echo true || echo false)"
+            echo "playground=$(matches '^(packages/webgal-parse-playground/|crates/webgal-language-(service|core)/|crates/webgal-sentence-macro/|crates/webgal-simulate/|\.github/)' && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+
+  # Rust 侧: 格式与 lint 先跑 (最快暴露问题), 测试并行跑, 二者共享 rust-cache。
+  rust-lint:
+    name: Rust (fmt + clippy)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -35,17 +93,48 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      # webgal-ink 需要 Tauri 系统依赖与前端产物, 由下面的 ink-backend 单独验。
       - name: Clippy
-        run: cargo clippy --workspace --exclude webgal-ink -- --deny warnings
+        run: cargo clippy --workspace --exclude webgal-ink --all-targets -- --deny warnings
+
+  rust-test:
+    name: Rust (test)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
 
       - name: Test
         run: cargo test --workspace --exclude webgal-ink
 
-  # 编辑器前端: 不碰 Rust、不碰 wasm, 一条 install 跑完所有检查
-  editor:
-    name: Editor (lint + type-check + test + build)
+  # TS 侧三个模块用各自的 `check` 脚本一次跑完四类检查; playground 依赖 wasm,
+  # 单独一条 job。三个模块互不依赖, 用 matrix 并行。
+  web:
+    name: Web (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: editor
+            dir: editor
+            build: true
+          - name: vscode-extension
+            dir: packages/webgal-vscode-extension
+            build: true
+          - name: novel-preprocess
+            dir: packages/webgal-novel-preprocess
+            build: false
     steps:
       - uses: actions/checkout@v4
 
@@ -57,42 +146,33 @@ jobs:
         with:
           bun-version: '1.4.2'
 
-      # bun 的包缓存跨 job/跨运行复用: 命中后 `bun install` 只做链接, 不再下载 tarball。
+      # bun 的包缓存跨 job / 跨运行复用: 命中后 `bun install` 只做链接, 不再下载 tarball。
       - name: Cache bun packages
         uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('editor/bun.lock') }}
+          key: bun-${{ runner.os }}-${{ hashFiles('editor/bun.lock', 'packages/*/bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
 
       - name: Install dependencies
-        working-directory: editor
+        working-directory: ${{ matrix.dir }}
         run: bun install --frozen-lockfile
 
-      - name: Check formatting
-        working-directory: editor
-        run: bun run format-check
+      - name: Check
+        working-directory: ${{ matrix.dir }}
+        run: bun run check
 
-      - name: Lint
-        working-directory: editor
-        run: bun run lint
-
-      - name: Type check
-        working-directory: editor
-        run: bun run type-check
-
-      - name: Unit tests
-        working-directory: editor
-        run: bun run test
-
-      # 构建也放进 CI：构建失败不应该拖到发版才暴露。
-      - name: Build frontend
-        working-directory: editor
+      # 构建失败不应该拖到发版才暴露。
+      - name: Build
+        if: matrix.build
+        working-directory: ${{ matrix.dir }}
         run: bun run build
 
-  # 编辑器后端要在 Linux 上单独验一次: 它需要 Tauri 系统依赖与前端产物
-  editor-native:
-    name: Editor backend (clippy)
+  # 编辑器后端 (crate webgal-ink) 要在 Linux 上单独验一次: 它需要 Tauri 系统依赖与前端产物
+  ink-backend:
+    name: Ink backend (clippy)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -119,8 +199,10 @@ jobs:
         run: cargo clippy -p webgal-ink -- --deny warnings
 
   # C++ 渲染器: 只构建 + CPU 测试; GPU 测试留给 self-hosted.
-  video-export-cpp:
-    name: Video export (C++ / Windows)
+  native-cpp:
+    name: Native renderer (C++ / Windows)
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -136,9 +218,8 @@ jobs:
       - name: Setup Ninja
         uses: seanmiddleditch/gha-setup-ninja@v5
 
-      # windows-latest 镜像不再预装 Vulkan SDK；缺失时由 action 用 Chocolatey 安装
-      # 并导出 VULKAN_SDK / PATH（CMake 需要 vulkan-1.lib 与 glslc）。
-      # 安装包约 300 MB，缓存按 action 定义文件的哈希失效（改安装逻辑就会换 key）。
+      # windows-latest 镜像不再预装 Vulkan SDK；缺失时由 action 用 Chocolatey 安装并导出
+      # VULKAN_SDK / PATH (CMake 需要 vulkan-1.lib 与 glslc)。
       - name: Cache Vulkan SDK
         uses: actions/cache@v4
         with:
@@ -147,8 +228,7 @@ jobs:
 
       - uses: ./.github/actions/setup-vulkan
 
-      # vcpkg.json 带 builtin-baseline; action 负责在镜像的 vcpkg 里解析/拉取它,
-      # 缓存 key 再把 baseline 与 manifest 哈希一起算进去。
+      # vcpkg.json 带 builtin-baseline; action 负责在镜像的 vcpkg 里解析/拉取它。
       - uses: ./.github/actions/setup-vcpkg
         id: vcpkg
 
@@ -161,17 +241,16 @@ jobs:
             vcpkg-${{ runner.os }}-${{ steps.vcpkg.outputs.baseline }}-
             vcpkg-${{ runner.os }}-
 
-      # LLVM 装在 Program Files\LLVM，clang-format/clang-tidy 及依赖的 DLL 都在 bin 里。
-      # 只缓存 bin：命中且版本够新时跳过下面的 choco 安装，避免每次 job 重下 ~600 MB。
+      # LLVM 装在 Program Files\LLVM, clang-format/clang-tidy 及依赖的 DLL 都在 bin 里。
+      # 只缓存 bin: 命中且版本够新时跳过下面的 choco 安装, 避免每次重下 ~600 MB。
       - name: Cache LLVM
         uses: actions/cache@v4
         with:
           path: 'C:\Program Files\LLVM\bin'
           key: llvm-${{ runner.os }}-23.1.3
 
-      # windows-latest 预装的是 LLVM 20，而 VS 18 的 MSVC 14.52 STL 要求 Clang 22+
+      # windows-latest 预装的是 LLVM 20, 而 VS 18 的 MSVC 14.52 STL 要求 Clang 22+
       # (yvals_core.h 的 STL1000 断言会把 clang-tidy 直接判成 clang-diagnostic-error)。
-      # 版本不够时安装固定版本；clang-format 与 clang-tidy 由同一份 LLVM 提供。
       - name: Ensure LLVM (clang-tidy 22+)
         shell: pwsh
         run: |
@@ -192,9 +271,8 @@ jobs:
 
           $major = Get-ClangMajor $tidy
           if ($major -lt $required) {
-            Write-Host "clang-tidy major=$major 低于 MSVC STL 要求的 $required，安装 LLVM 23.1.3"
-            # 镜像里的 LLVM 可能是镜像自带的（choco 不认），--force 跳过“已安装”判断，
-            # 直接让 MSI 做升级/覆盖安装。
+            Write-Host "clang-tidy major=$major 低于 MSVC STL 要求的 $required, 安装 LLVM 23.1.3"
+            # 镜像里的 LLVM 可能是镜像自带的 (choco 不认), --force 跳过"已安装"判断。
             choco install llvm --version=23.1.3 --no-progress -y --force
             if ($LASTEXITCODE -ne 0) { throw "choco install llvm 失败 (exit $LASTEXITCODE)" }
             $major = Get-ClangMajor $tidy
@@ -224,17 +302,18 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: video-export-cpp-logs
+          name: native-renderer-logs
           path: |
             build/**/*.log
             build/**/CMakeCache.txt
           if-no-files-found: ignore
 
-  # Rust 侧真正链接 C++ 渲染器: build.rs 找 CMake/vcpkg/Vulkan SDK, 静态链接,
-  # 并给最终二进制加 vulkan-1.dll 的延迟加载声明。C++ job 只编 C++ (不链 Rust),
-  # Linux 的 editor-native 走 stub, 两条都覆盖不到这里。
-  video-export-rust:
-    name: Video export (Rust link, Windows)
+  # Rust 侧真正链接 C++ 渲染器: build.rs 找 CMake/vcpkg/Vulkan SDK, 静态链接, 并给最终二进制
+  # 加 vulkan-1.dll 的延迟加载声明。上面两条 job 分别只覆盖 C++ 与 Linux stub, 都到不了这里。
+  video-link:
+    name: Video export (Rust link / Windows)
+    needs: changes
+    if: needs.changes.outputs.video_rust == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -246,7 +325,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # 链接需要 vulkan-1.lib；镜像不再预装时由 action 安装；安装包约 300 MB, 用缓存跳过。
+      # 链接需要 vulkan-1.lib; 安装包约 300 MB, 用缓存跳过。
       - name: Cache Vulkan SDK
         uses: actions/cache@v4
         with:
@@ -258,8 +337,7 @@ jobs:
       - uses: ./.github/actions/setup-vcpkg
         id: vcpkg
 
-      # 与 video-export-cpp 共用同一个 key 前缀: 两个 job 的 vcpkg 依赖完全一致,
-      # 之前分成 vcpkg-/vcpkg-rust- 两份, 等于每次冷启动编译两遍。
+      # 与 native-cpp 共用同一个 key: 两个 job 的 vcpkg 依赖完全一致。
       - name: Cache vcpkg
         uses: actions/cache@v4
         with:
@@ -291,15 +369,18 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: video-export-rust-logs
+          name: video-link-logs
           path: |
             target/debug/build/webgal-video-render-sys-*/output
             target/debug/build/webgal-video-render-sys-*/stderr
           if-no-files-found: ignore
 
-  # Playground 是唯一需要 wasm 的 TS 模块, 所以单独一个 job, 不拖累其它检查
+  # Playground 是唯一需要 wasm 的 TS 模块: 它 file: 依赖 wasm 产物, 所以 install 必须
+  # 排在建 wasm 之后, 且不能和其它模块共用一条 job。
   playground:
     name: Parse playground (wasm + build)
+    needs: changes
+    if: needs.changes.outputs.playground == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -332,34 +413,27 @@ jobs:
         with:
           tool: wasm-pack
 
+      # 整条链路只编一次 wasm: 下面的 `bun run build` 只做 tsc + vite build。
       - name: Build wasm package
         working-directory: packages/webgal-parse-playground
         run: bun run build:wasm
 
-      # 必须在 build:wasm 之后: 该包以 file: 依赖 crates/webgal-language-service/pkg
       - name: Install dependencies
         working-directory: packages/webgal-parse-playground
         run: bun install --frozen-lockfile
 
-      - name: Check formatting
+      - name: Check
         working-directory: packages/webgal-parse-playground
-        run: bun run format-check
-
-      - name: Lint
-        working-directory: packages/webgal-parse-playground
-        run: bun run lint
-
-      - name: Type check
-        working-directory: packages/webgal-parse-playground
-        run: bun run type-check
+        run: bun run check
 
       - name: Build
         working-directory: packages/webgal-parse-playground
         run: bun run build
 
-  # Python 脚本只有静态检查与格式检查; 配置统一在根 pyproject.toml
+  # Python: 静态检查 + 格式检查 + 源码构成报告。报告每次 CI 都生成一份 artifact,
+  # 所以这一步放在最前面并不设条件 —— 检查失败也能拿到画像。
   python:
-    name: Python (pyright + black)
+    name: Python (pyright + black) + source composition
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -372,7 +446,10 @@ jobs:
           # 工具版本写在本文件下面的 pip install 行里, 所以用它做缓存 key。
           cache-dependency-path: .github/workflows/ci.yml
 
-      # 版本与本地保持一致; 升级时同时改这里和 AGENTS.md 的安装命令.
+      # 只用标准库, 不依赖下面的 pip install; 先跑, 免得检查失败时拿不到报告。
+      - name: Generate source composition report
+        run: python scripts/source-composition.py --output source-composition.html
+
       - name: Install tools
         run: python -m pip install black==26.5.1 pyright==1.1.414 types-requests==2.33.0.20261030
 
@@ -381,3 +458,11 @@ jobs:
 
       - name: Type check (strict)
         run: python -m pyright
+
+      - name: Upload source composition
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-composition
+          path: source-composition.html
+          if-no-files-found: error

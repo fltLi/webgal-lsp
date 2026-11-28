@@ -4,12 +4,38 @@
   "type": "module",
   "scripts": {
     "install:all": "cd editor && bun install && cd ../packages/webgal-novel-preprocess && bun install && cd ../webgal-vscode-extension && bun install",
-    "build:wasm": "bun run --cwd packages/webgal-parse-playground build:wasm",
-    "format": "bun run --cwd editor format && bun run --cwd packages/webgal-parse-playground format && bun run --cwd packages/webgal-vscode-extension format && bun run --cwd packages/webgal-novel-preprocess format && python -m black scripts crates/webgal-language-service/scripts",
-    "format-check": "bun run --cwd editor format-check && bun run --cwd packages/webgal-parse-playground format-check && bun run --cwd packages/webgal-vscode-extension format-check && bun run --cwd packages/webgal-novel-preprocess format-check && python -m black --check --diff scripts crates/webgal-language-service/scripts",
+    "install:playground": "cd packages/webgal-parse-playground && bun install",
+
+    "format": "bun run format:ts && bun run format:py",
+    "format:ts": "bun run --cwd editor format && bun run --cwd packages/webgal-parse-playground format && bun run --cwd packages/webgal-vscode-extension format && bun run --cwd packages/webgal-novel-preprocess format",
+    "format:py": "python -m black scripts crates/webgal-language-service/scripts",
+    "format-check": "bun run format-check:ts && bun run format-check:py",
+    "format-check:ts": "bun run --cwd editor format-check && bun run --cwd packages/webgal-parse-playground format-check && bun run --cwd packages/webgal-vscode-extension format-check && bun run --cwd packages/webgal-novel-preprocess format-check",
+    "format-check:py": "python -m black --check --diff scripts crates/webgal-language-service/scripts",
+
     "lint": "bun run --cwd editor lint && bun run --cwd packages/webgal-parse-playground lint && bun run --cwd packages/webgal-vscode-extension lint && bun run --cwd packages/webgal-novel-preprocess lint",
-    "type-check": "bun run --cwd editor type-check && bun run --cwd packages/webgal-parse-playground type-check && bun run --cwd packages/webgal-vscode-extension type-check && bun run --cwd packages/webgal-novel-preprocess type-check && python -m pyright",
+    "type-check": "bun run type-check:ts && bun run type-check:py",
+    "type-check:ts": "bun run --cwd editor type-check && bun run --cwd packages/webgal-parse-playground type-check && bun run --cwd packages/webgal-vscode-extension type-check && bun run --cwd packages/webgal-novel-preprocess type-check",
+    "type-check:py": "python -m pyright",
     "test": "bun run --cwd editor test && bun run --cwd packages/webgal-novel-preprocess test",
-    "check": "bun run build:wasm && bun run format-check && bun run lint && bun run type-check && bun run test"
+
+    "check": "bun run format-check && bun run lint && bun run type-check && bun run test",
+    "check:full": "bun run build:wasm && bun run check && bun run build:web && bun run rust:fmt:check && bun run rust:clippy && bun run rust:test",
+
+    "build:wasm": "bun run --cwd packages/webgal-parse-playground build:wasm",
+    "build:web": "bun run --cwd editor build && bun run --cwd packages/webgal-parse-playground build && bun run --cwd packages/webgal-vscode-extension build && bun run --cwd packages/webgal-novel-preprocess build",
+
+    "rust:fmt": "cargo fmt --all",
+    "rust:fmt:check": "cargo fmt --all -- --check",
+    "rust:clippy": "cargo clippy --workspace --exclude webgal-ink --all-targets -- --deny warnings",
+    "rust:test": "cargo test --workspace --exclude webgal-ink",
+    "ink:clippy": "cargo clippy -p webgal-ink -- --deny warnings",
+
+    "native:configure": "cmake --preset windows-msvc-debug",
+    "native:build": "cmake --build --preset windows-msvc-debug",
+    "native:test": "ctest --preset windows-msvc-debug",
+    "native:format": "cmake --build --preset windows-msvc-debug --target format",
+    "native:format-check": "cmake --build --preset windows-msvc-debug --target format-check",
+    "native:tidy": "cmake --build --preset windows-msvc-debug --target tidy"
   }
 }

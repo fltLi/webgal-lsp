@@ -11,8 +11,10 @@
     "build:wasm": "cd ../../crates/webgal-language-service && wasm-pack build --target web --release -- --features simulate-diagnose",
     "build:wasm:dev": "cd ../../crates/webgal-language-service && wasm-pack build --target web -- --features simulate-diagnose",
     "dev": "vite",
-    "build": "bun run build:wasm && tsc && vite build",
+    "build": "tsc && vite build",
+    "build:all": "bun run build:wasm && bun run build",
     "build:dev": "bun run build:wasm:dev && tsc && vite build",
+    "check": "bun run format-check && bun run lint && bun run type-check",
     "preview": "vite preview"
   },
   "dependencies": {
