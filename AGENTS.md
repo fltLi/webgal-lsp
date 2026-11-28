@@ -152,6 +152,8 @@ cargo check -p webgal-language-service --features simulate-diagnose --target was
     配色、模块分组）。漏改不会有任何检查变红，只会让源码画像悄悄失真。
 12. **测试写成纯逻辑**：不依赖 Tauri / Monaco / window，Svelte 侧只测 `.svelte.ts` 与纯函数模块；
     组件与交互靠实机验收（启动链路见 `editor/src/lib/boot.ts`）。
+13. **第三方代码与素材**要登记进 `docs/THIRD_PARTY_NOTICES.md`：出处、许可、是否随产物分发、在本仓库的
+    位置。引入前先确认许可允许再分发；只在开发机上用的工具不必登记。
 
 编辑器内部的约定（单路由、`ssr = false`、全局样式只在布局里 import、`$state` 深层代理、
 `$effect` 的依赖追踪、磁盘同步的唯一入口、Monaco URI 的序列化坑、预览协议）都写在对应文件的

@@ -9,18 +9,19 @@ WebGAL 语言基础设施。
 - **语言解析**：提供 WebGAL 语法解析与数据结构支持
 - **自动补全**：语句、参数、资源路径、标识符、变量等智能提示 -> [详细说明](./docs/complete.md)
 - **静态检查**：语法、资源依赖、格式规范等实时检查 -> [详细说明](./docs/diagnose.md)
-- **动态诊断**[^1]：通过后台模拟脚本执行，检测逻辑问题 -> [详细说明](./docs/diagnose.md#逻辑分析)
+- **动态诊断**：通过后台模拟脚本执行，检测逻辑问题 -> [详细说明](./docs/diagnose.md#逻辑分析)
 - **语义高亮**：语句类型、参数、变量插值、注释等色彩渲染
 - **悬浮文档**：悬停查看语句、参数的详细说明 -> [详细说明](#documentation-license)
 - **引用查询**：对象 ID、变量、标签等转到定义、查找引用，及资源链接勾画
 - **统一改名**：对话者、对象 ID、变量、标签等重命名
 - **内联提示**：变量类型、部分参数省略语法糖提示
 - **代码编辑**：提供轻量级编辑器，集成上述语言服务 -> [详细说明](#webgal-ink-编辑器)
-- **配音工具**[^1]：调用本地 GPT-SoVITS v4 为对话生成配音 -> [使用说明](./docs/voice-guide.md)
+- **视频导出**[^1]：将 WebGAL 项目渲染为视频
+- **配音工具**：调用本地 GPT-SoVITS v4 为对话生成配音 -> [使用说明](./docs/voice-guide.md)
 - **快照打包**：生成 WebGAL 项目精简压缩包，便于归档和传播
 - **文本处理**：将小说转换为原始脚本（识别对话与断句、分配对话者）
 
-[^1]: 实验性功能，后续将逐步完善和稳定。
+[^1]: 目前只支持 Windows 环境，Live2D 立绘只支持 Cubism 3/4/5
 
 #### 功能展示
 
@@ -88,18 +89,6 @@ cargo run -p webgal-language-server -- --log-level debug --disable-hover --disab
 
 ---
 
-### :movie_camera: 视频导出
-
-> 把 WebGAL 工程离线渲染成视频：不开引擎、不录屏，按脚本时间线逐帧渲染后编码成 MP4。
-
-- **仅 Windows**：Vulkan 渲染器静态链接在 Ink 里随安装包发布，不需要另装引擎或渲染器。
-- **入口**：打开工程后点编辑器右上角的「导出视频」。参数分输出 / 路线 / 画面 / 演出四组，
-  先预检时长、体积与警告，再开始渲染；导出中可实时看预览帧并随时取消。
-- **Live2D**：需要自备 `Live2DCubismCore.dll`（Cubism 官方 SDK），在「设置 → 渲染 → 视频导出」导入。
-- **边界**：变量、运行时输入与循环在导出期直接报错，不做「猜一个值」的降级；分支按选定的路线固定。
-
----
-
 ### :package: VS Code 扩展
 
 > :warning: 该扩展仅用于调试，不会发布到扩展市场。
@@ -149,22 +138,11 @@ webgal-snapshot [选项] <项目路径>...
 
 Ink 编辑器顶栏的快照打包按钮同样提供该功能（选择输出位置后实时显示进度与结果）。
 
-## :robot: AI 使用声明
-
-本项目对 AI 使用采取宽松策略，具体由维护者根据改动性质判断。
-
-| 类型           | 要求                         |
-| -------------- | ---------------------------- |
-| AI 生成内容    | 需要在注释中标注由 AI 生成。 |
-| 非核心代码     | 可全权交由 AI 实现。         |
-| 测试、辅助代码 | 允许 AI 生成。               |
-| 文档及注释润色 | 允许使用，并且无需标注。     |
-
-> [!IMPORTANT]
-> **使用 AI 编码代理前请先让它读 [AGENTS.md](./AGENTS.md)**。
-> 本节只是使用策略，[AGENTS.md](./AGENTS.md) 才是对代理的工作要求。
-
 ## :page_facing_up: 许可证
 
 - **Code**: MPL-2.0, 2026, fltLi
-- **Built-in documentation**: MPL-2.0, derived from <a id="documentation-license">[OpenWebGAL/WebGAL_Doc](https://github.com/OpenWebGAL/WebGAL_Doc)</a>, located at `crates/webgal-language-service/data/document.json`
+- **Built-in documentation**: MPL-2.0, derived from <a id="documentation-license">[OpenWebGAL/WebGAL_Doc](https://github.com/OpenWebGAL/WebGAL_Doc)</a>
+
+> [!NOTE]
+>
+> 第三方依赖与素材的许可声明见 [THIRD_PARTY_NOTICES.md](./docs/THIRD_PARTY_NOTICES.md)。
