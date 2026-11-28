@@ -32,8 +32,11 @@ runs:
         function Test-VcpkgRoot([string] $path) {
           if (-not $path) { return $false }
           if (-not (Test-Path (Join-Path $path 'scripts/buildsystems/vcpkg.cmake'))) { return $false }
-          git -C $path rev-parse --is-inside-work-tree *> $null
-          return $LASTEXITCODE -eq 0
+          # 必须是仓库根目录本身: 位于其他 git 工作树内的目录 rev-parse 也会成功,
+          # 但 manifest 模式取版本表要的是真正的 vcpkg 克隆。
+          $top = git -C $path rev-parse --show-toplevel 2>$null
+          if ($LASTEXITCODE -ne 0) { return $false }
+          return ((Resolve-Path $top).Path -eq (Resolve-Path $path).Path)
         }
 
         # 优先级: 已设置的 VCPKG_ROOT → VCPKG_INSTALLATION_ROOT → PATH 里的 vcpkg → 镜像的 C:\vcpkg。

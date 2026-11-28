@@ -48,6 +48,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Setup MSVC
+        if: matrix.os == 'windows-latest'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           target: ${{ matrix.target }}
@@ -92,9 +98,15 @@ jobs:
           if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
             throw "缺少 CMake (需要 >= 3.28): 渲染器的 build.rs 要调用它"
           }
-          if (-not $env:VCPKG_INSTALLATION_ROOT -and
-              -not (Get-Command vcpkg -ErrorAction SilentlyContinue)) {
-            throw "找不到 vcpkg (VCPKG_INSTALLATION_ROOT 或 PATH): 渲染器依赖 catch2/stb/drlibs/nlohmann-json"
+          # setup-vcpkg 已过滤掉 VS 自带的非 git 副本; 这里只认它导出的 VCPKG_ROOT,
+          # 免得 PATH 里另一份 vcpkg 把验证带偏。
+          if (-not $env:VCPKG_ROOT -or
+              -not (Test-Path (Join-Path $env:VCPKG_ROOT 'scripts/buildsystems/vcpkg.cmake'))) {
+            throw "setup-vcpkg 没有导出可用的 VCPKG_ROOT: 渲染器依赖 catch2/stb/drlibs/nlohmann-json"
+          }
+          $top = git -C $env:VCPKG_ROOT rev-parse --show-toplevel 2>$null
+          if ($LASTEXITCODE -ne 0 -or (Resolve-Path $top).Path -ne (Resolve-Path $env:VCPKG_ROOT).Path) {
+            throw "VCPKG_ROOT ($env:VCPKG_ROOT) 不是 vcpkg 的 git 仓库根目录, 无法解析 builtin-baseline"
           }
 
       - uses: actions/setup-node@v4
@@ -160,18 +172,19 @@ jobs:
           ls -lh ./*.zip ./*.tar.gz 2>/dev/null || true
 
       - name: Build editor
-        shell: bash
+        shell: pwsh
         working-directory: editor
         run: |
-          set -euo pipefail
-          # 用文件而不是命令行内联 JSON: 免得在各种 shell 里跟引号打架
-          CONF="$RUNNER_TEMP/tauri.release.conf.json"
-          printf '{"version":"%s"}\n' "${{ env.VERSION }}" > "$CONF"
-          cat "$CONF"
-          bun run tauri -- build --ci \
-            --target ${{ matrix.target }} \
-            --bundles ${{ matrix.editor-bundles }} \
-            --config "$CONF"
+          $ErrorActionPreference = 'Stop'
+          # 用文件而不是命令行内联 JSON: 免得在 shell 里跟引号打架
+          $conf = Join-Path $env:RUNNER_TEMP 'tauri.release.conf.json'
+          @{ version = '${{ env.VERSION }}' } | ConvertTo-Json -Compress | Set-Content -LiteralPath $conf -Encoding UTF8
+          Get-Content -LiteralPath $conf
+          bun run tauri -- build --ci `
+            --target ${{ matrix.target }} `
+            --bundles ${{ matrix.editor-bundles }} `
+            --config $conf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package editor installer
         shell: bash
