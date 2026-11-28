@@ -254,8 +254,45 @@ struct DrawItem {
     job::Transform transform;
     float alpha = 1.0F;
     float radius = 0.0F;
+    /// CSS `border` 的宽度与颜色 (导出像素); 宽度 0 表示不画边框。边框沿圆角外沿向内画,
+    /// 与引擎里 `.Choose_item` 的布局一致 (border 占在盒子最外圈)。
+    float border_width = 0.0F;
+    std::array<float, 4> border{0.0F, 0.0F, 0.0F, 0.0F};
     float width = 0.0F;
     float height = 0.0F;
+};
+
+/// 引擎舞台的设计分辨率: 模板 SCSS 里的 px 都按 2560×1440 书写, 绘制时再乘 `UiStyle::scale`。
+constexpr float kStageDesignWidth = 2560.0F;
+constexpr float kStageDesignHeight = 1440.0F;
+
+/// `line-height: normal` 的行盒高度 (相对 em)。
+///
+/// 引擎里选项没有写 `line-height`, 浏览器按字体自身的 ascent/descent 排版; 实测引擎默认
+/// 模板的选项行盒是 1.46em。导出的字体不一定和引擎相同, 这里固定用同一个比例, 让文字在
+/// 底板里的位置与引擎一致。
+constexpr float kChoiceLineHeight = 1.46F;
+
+/// 一个 CSS 长度: `px` 按 2560 舞台的设计像素算, `em` 按当前字号算。
+///
+/// 模板里同一个属性可能写 `0.25em` 也可能写 `17px`, 而 `em` 要等知道字号才能换算, 所以
+/// 两者分开存, 绘制时再 `resolve`。
+struct CssLength {
+    float px = 0.0F;
+    float em = 0.0F;
+
+    [[nodiscard]] float resolve(float em_px, float scale) const {
+        return (px * scale) + (em * em_px);
+    }
+};
+
+/// `.Choose_Main` 的 `align-items` / `justify-content` 单值。
+enum class ChoiceAlign {
+    Start,
+    Center,
+    End,
+    /// `align-items: stretch`: 选项撑满容器内容宽度 (只在交叉轴上有意义)。
+    Stretch,
 };
 
 /// 文本框/姓名/文字的样式, 数值一律是 **CSS px (按 2560×1440 舞台书写)**。
@@ -308,16 +345,44 @@ struct UiStyle {
     std::array<float, 4> name_color{1.0F, 1.0F, 1.0F, 1.0F};
     std::array<float, 4> name_shadow_color{0.0F, 0.0F, 0.0F, 0.28F};
 
-    // ---- 选项 (.Choose_item) ----
-    float choice_font_ratio = 2.2F;
-    float choice_padding_x = 50.0F;
-    float choice_padding_y = 20.0F;
-    float choice_gap = 24.0F;
-    float choice_radius = 50.0F;
+    // ---- 选项 (.Choose_Main / .Choose_item_outer / .Choose_item) ----
+    /// 选项字号: 相对 `#root` 25.6px 的百分比 (引擎 `.Choose_item { font-size: 265% }`)。
+    /// **不是**正文 `getTextSize()` 的百分比, 按正文算会把选项放大一倍。
+    float choice_font_ratio = 2.65F;
+    /// 内边距与上下外边距 (引擎默认 `padding: 0.25em 1em` / `margin: 0.25em 0`)。
+    CssLength choice_padding_x{0.0F, 1.0F};
+    CssLength choice_padding_y{0.0F, 0.25F};
+    CssLength choice_margin_top{0.0F, 0.25F};
+    CssLength choice_margin_bottom{0.0F, 0.25F};
+    float choice_radius = 4.0F;
+    /// `.Choose_item` 的 `border` (宽度 + 颜色); 引擎默认是 3px 透明边框 —— 看不见, 但它
+    /// 占在盒子最外圈, 所以宽度要算进底板尺寸。颜色透明时只占尺寸, 不画。
+    CssLength choice_border{};
+    std::array<float, 4> choice_border_color{0.0F, 0.0F, 0.0F, 0.0F};
+    /// 文字在选项里的水平对齐 (引擎默认居中; 示例工程 cinematic 用左对齐)。
+    ChoiceAlign choice_text_align = ChoiceAlign::Center;
+    /// 选项行的宽度下限 (设计像素)。引擎把每个选项套在 `.Choose_item_outer` 里, 外层默认
+    /// `min-width: 50%`, 所以行宽 = max(文字宽, 这一项), 短选项之间是等宽的。
+    float choice_min_width = 0.5F * kStageDesignWidth;
     std::array<float, 4> choice_background{1.0F, 1.0F, 1.0F, 0.65F};
-    std::array<float, 4> choice_text{0.188F, 0.188F, 0.188F, 1.0F};
-    std::array<float, 4> choice_selected{1.0F, 1.0F, 1.0F, 0.92F};
-    std::array<float, 4> choice_selected_text{0.188F, 0.188F, 0.188F, 1.0F};
+    std::array<float, 4> choice_text{0.557F, 0.208F, 0.29F, 1.0F};
+    /// `.Choose_item_outer` 的底色: 引擎里它默认透明, 只有模板写了才画。
+    std::array<float, 4> choice_outer{0.0F, 0.0F, 0.0F, 0.0F};
+
+    // ---- 选项容器 (.Choose_Main) ----
+    /// 容器底色: 引擎默认 `rgba(0, 0, 0, 0.05)`, 盖住整个舞台。
+    std::array<float, 4> choice_container{0.0F, 0.0F, 0.0F, 0.05F};
+    /// 容器内边距 (em 相对 `#root` 25.6px)。
+    CssLength choice_pad_left{};
+    CssLength choice_pad_right{};
+    CssLength choice_pad_top{};
+    CssLength choice_pad_bottom{};
+    /// 容器是否撑满舞台 (引擎默认 `height: 100%`)。缺省按满屏处理: 模板里 `justify-content`
+    /// / `align-items` / `padding` 都是按"铺满舞台的 flex 容器"写的; 只有明确写了 `height: auto`
+    /// 之类才由内容撑开, 那时 `justify-content` 没有可分配的高度。
+    bool choice_fill_height = true;
+    ChoiceAlign choice_align = ChoiceAlign::Center;
+    ChoiceAlign choice_justify = ChoiceAlign::Center;
 };
 
 struct MaskSurface {
@@ -899,13 +964,196 @@ float css_px_text(const std::string& value, float fallback) {
     }
 }
 
+/// 解析 `min-width` 这类长度 (例如 `"50%"` / `"600px"`), 返回设计像素。
+/// `%` 按设计舞台宽换算; `auto` / `none` / 其它单位一律当"没有下限"。
+float css_min_width(const std::string& block, float fallback) {
+    const std::string value = css_value(block, "min-width");
+    if (value.empty()) {
+        return fallback;
+    }
+    if (const auto percent = value.find('%'); percent != std::string::npos) {
+        return css_number(value.substr(0, percent), 0.0F) * kStageDesignWidth / 100.0F;
+    }
+    if (value.find("px") != std::string::npos) {
+        return css_px_text(value, 0.0F);
+    }
+    return 0.0F;
+}
+
+/// 解析一个长度 token (`1em` / `16px` / `0`), 记下它属于哪个单位。
+/// 认不出的值 (百分比、`auto`、`calc()` 之类) 原样返回 fallback。
+CssLength css_length(const std::string& value, CssLength fallback) {
+    if (value.empty()) {
+        return fallback;
+    }
+    if (value.find("em") != std::string::npos) {
+        return CssLength{0.0F, css_em_ratio(value, fallback.em)};
+    }
+    if (value.find("px") != std::string::npos) {
+        return CssLength{css_px_text(value, fallback.px), 0.0F};
+    }
+    if (value == "0") {
+        return CssLength{};
+    }
+    return fallback;
+}
+
+/// CSS 简写 `padding` / `margin` 的四条边。
+struct CssSides {
+    CssLength top;
+    CssLength right;
+    CssLength bottom;
+    CssLength left;
+};
+
+/// 解析 `padding` / `margin` 简写: 1 值 → 四边, 2 值 → 上下/左右, 3 值 → 上/左右/下,
+/// 4 值 → 上/右/下/左。
+CssSides css_sides(const std::string& value, CssSides fallback) {
+    const auto tokens = css_tokens(value);
+    if (tokens.empty()) {
+        return fallback;
+    }
+    const CssLength top = css_length(tokens[0], fallback.top);
+    const CssLength right = tokens.size() >= 2 ? css_length(tokens[1], fallback.right) : top;
+    const CssLength bottom = tokens.size() >= 3 ? css_length(tokens[2], fallback.bottom) : top;
+    const CssLength left = tokens.size() >= 4 ? css_length(tokens[3], fallback.left) : right;
+    return CssSides{top, right, bottom, left};
+}
+
+/// `align-items` / `justify-content` / `text-align` 的单值解析。
+ChoiceAlign choice_align(const std::string& value, ChoiceAlign fallback, bool allow_stretch) {
+    if (value.empty()) {
+        return fallback;
+    }
+    if (allow_stretch && value.find("stretch") != std::string::npos) {
+        return ChoiceAlign::Stretch;
+    }
+    if (value.find("center") != std::string::npos) {
+        return ChoiceAlign::Center;
+    }
+    if (value.find("end") != std::string::npos || value.find("right") != std::string::npos) {
+        return ChoiceAlign::End;
+    }
+    if (value.find("start") != std::string::npos || value.find("left") != std::string::npos) {
+        return ChoiceAlign::Start;
+    }
+    return fallback;
+}
+
+/// 解析 `Stage/Choose/choose.scss`。
+///
+/// 引擎把选项拆成三层 DOM: `.Choose_Main` (flex 容器) > `.Choose_item_outer` (行盒,
+/// 负责 `min-width` / 底色) > `.Choose_item` (真正的胶囊: 字号/内边距/外边距/边框)。
+/// 这里按这三层各自的 CSS 取值, 缺省值就是引擎默认模板的取值。
+void load_choose_style(const std::string& css, UiStyle& style) {
+    const std::string item = css_block(css, ".Choose_item");
+    const std::string font = css_value(item, "font-size");
+    if (const auto percent = font.find('%'); percent != std::string::npos) {
+        style.choice_font_ratio = css_number(font.substr(0, percent), 265.0F) / 100.0F;
+    }
+    // CSS 简写: 1 值 → 四边, 2 值 → 上下/左右, 3 值 → 上/左右/下, 4 值 → 上/右/下/左。
+    const CssSides padding = css_sides(css_value(item, "padding"),
+                                       CssSides{style.choice_padding_y, style.choice_padding_x,
+                                                style.choice_padding_y, style.choice_padding_x});
+    style.choice_padding_y = padding.top;
+    style.choice_padding_x = padding.right;
+    const CssSides margin =
+        css_sides(css_value(item, "margin"), CssSides{style.choice_margin_top, CssLength{},
+                                                      style.choice_margin_bottom, CssLength{}});
+    style.choice_margin_top = margin.top;
+    style.choice_margin_bottom = margin.bottom;
+    style.choice_radius = css_px(item, "border-radius", style.choice_radius);
+    style.choice_background = css_color(css_value(item, "background"), style.choice_background);
+    const auto color = css_color(css_value(item, "color"), style.choice_text);
+    if (color[3] > 0.01F) {
+        style.choice_text = color;
+    }
+    style.choice_text_align =
+        choice_align(css_value(item, "text-align"), style.choice_text_align, false);
+    // `border: <宽度> <样式> <颜色>`; `none` 表示没有边框。颜色可能写成 `rgba(...)`
+    // (带空格) 或 `#rrggbbaa`, 所以宽度按 token 取, 颜色按括号 / `#` 位置整体解析。
+    const std::string border_value = css_value(item, "border");
+    if (!border_value.empty() && border_value.find("none") == std::string::npos) {
+        for (const auto& token : css_tokens(border_value)) {
+            if (token.find("px") != std::string::npos || token.find("em") != std::string::npos) {
+                style.choice_border = css_length(token, style.choice_border);
+                break;
+            }
+        }
+        std::array<float, 4> border_color{0.0F, 0.0F, 0.0F, 0.0F};
+        if (border_value.find('(') != std::string::npos) {
+            border_color = css_color_at(border_value, 0, border_color);
+        } else if (const auto hash = border_value.find('#'); hash != std::string::npos) {
+            border_color = css_color(border_value.substr(hash), border_color);
+        }
+        style.choice_border_color = border_color;
+    }
+
+    const std::string outer = css_block(css, ".Choose_item_outer");
+    // 行宽下限取自外层容器 `.Choose_item_outer` (默认模板 `min-width: 50%`); 模板只写在
+    // `.Choose_item` 上时退回到内层, 两个都没写才沿用引擎默认的 50%。
+    style.choice_min_width = css_min_width(outer, css_min_width(item, style.choice_min_width));
+    // 外层底色: 默认模板只写了 `color: #000`, 没有底色, 所以这里保持透明。
+    style.choice_outer = css_color(css_value(outer, "background"), style.choice_outer);
+
+    // `.Choose_Main`: 容器底色、内边距与对齐。它默认铺满舞台 (`width/height: 100%`),
+    // 只写对齐/背景的模板则变成"内容高度 + 贴顶", 此时 `justify-content` 无效。
+    const std::string main = css_block(css, ".Choose_Main");
+    if (main.empty()) {
+        return;
+    }
+    // 引擎里模板对 `.Choose_Main` 是"整类替换", 但作者写模板时默认它就是满屏的 flex 容器:
+    // `justify-content` / `align-items` / `padding` 都按"容器铺满舞台"来理解。缺省因此按
+    // **满屏**处理 —— 只有模板明确写了非满屏高度 (`height: auto` / `fit-content` / 小于舞台的
+    // px) 时, 才让容器由内容撑开 (此时 `justify-content` 没有可分配的高度)。
+    style.choice_fill_height = true;
+    style.choice_container = css_color(css_value(main, "background"), style.choice_container);
+    if (style.choice_container[3] < 0.01F) {
+        style.choice_container =
+            css_color(css_value(main, "background-color"), style.choice_container);
+    }
+    const CssSides main_padding = css_sides(
+        css_value(main, "padding"), CssSides{style.choice_pad_top, style.choice_pad_right,
+                                             style.choice_pad_bottom, style.choice_pad_left});
+    style.choice_pad_top = main_padding.top;
+    style.choice_pad_right = main_padding.right;
+    style.choice_pad_bottom = main_padding.bottom;
+    style.choice_pad_left = main_padding.left;
+    // 长写优先 (CSS 里写在简写之后的长写才会生效, 这里简单处理成总是覆盖)。
+    style.choice_pad_top = css_length(css_value(main, "padding-top"), style.choice_pad_top);
+    style.choice_pad_right = css_length(css_value(main, "padding-right"), style.choice_pad_right);
+    style.choice_pad_bottom =
+        css_length(css_value(main, "padding-bottom"), style.choice_pad_bottom);
+    style.choice_pad_left = css_length(css_value(main, "padding-left"), style.choice_pad_left);
+    // 高度: 100% / 100vh / 至少一个舞台高的 px 都算满屏; `auto` / `fit-content` / 更矮的 px
+    // 让容器由内容撑开。
+    const std::string height = css_value(main, "height");
+    if (!height.empty()) {
+        if (height.find("auto") != std::string::npos ||
+            height.find("fit-content") != std::string::npos) {
+            style.choice_fill_height = false;
+        } else if (const auto percent = height.find('%'); percent != std::string::npos) {
+            style.choice_fill_height = css_number(height.substr(0, percent), 100.0F) >= 99.5F;
+        } else if (height.find("px") != std::string::npos) {
+            style.choice_fill_height = css_px_text(height, 0.0F) >= 0.99F * kStageDesignHeight;
+        }
+    }
+    style.choice_align = choice_align(css_value(main, "align-items"), style.choice_align, true);
+    style.choice_justify =
+        choice_align(css_value(main, "justify-content"), style.choice_justify, false);
+}
+
 /// 读取模板里的文本框/姓名/选项样式。
 ///
 /// 模板 SCSS 只是"作者想要的样式"的一层覆盖: 引擎默认布局用 `.TextBox_main` /
 /// `.text` 的数值, 颜色和描边来自 `.outer` / `.inner`。数值单位是 2560×1440 舞台的
 /// CSS px, 这里原样保留, 绘制时再由 `UiStyle::scale` 换算成导出画面像素。
+///
+/// 每次导出都从引擎默认值重新开始: 渲染器跨导出复用同一个 `UiStyle`, 若拿上一次的值当
+/// 缺省, 换一个没有模板 (或只写了部分属性) 的工程会继承上一个工程的样式。
 void load_ui_style(const std::filesystem::path& project_root, float stage_width, UiStyle& style) {
-    style.scale = stage_width / 2560.0F;
+    style = UiStyle{};
+    style.scale = stage_width / kStageDesignWidth;
     const auto template_root = project_root / "game" / "template";
     std::string css;
     std::string text;
@@ -1021,32 +1269,10 @@ void load_ui_style(const std::filesystem::path& project_root, float stage_width,
     }
 
     if (read_text_file(template_root / "Stage" / "Choose" / "choose.scss", css)) {
-        css = strip_css_comments(css);
-        const std::string item = css_block(css, ".Choose_item");
-        const std::string font = css_value(item, "font-size");
-        if (const auto percent = font.find('%'); percent != std::string::npos) {
-            style.choice_font_ratio = css_number(font.substr(0, percent), 220.0F) / 100.0F;
-        }
-        const auto padding = css_tokens(css_value(item, "padding"));
-        if (padding.size() >= 2) {
-            style.choice_padding_y = css_px_text(padding[0], style.choice_padding_y);
-            style.choice_padding_x = css_px_text(padding[1], style.choice_padding_x);
-        }
-        style.choice_radius = css_px(item, "border-radius", style.choice_radius);
-        style.choice_background = css_color(css_value(item, "background"), style.choice_background);
-        const auto color = css_color(css_value(item, "color"), style.choice_text);
-        if (color[3] > 0.01F) {
-            style.choice_text = color;
-            style.choice_selected_text = color;
-        }
-        const std::string selected = css_block(css, ".Choose_item_outer");
-        const auto selected_color =
-            css_color(css_value(selected, "background"), style.choice_selected);
-        if (selected_color[3] > 0.01F) {
-            style.choice_selected = selected_color;
-        }
+        load_choose_style(strip_css_comments(css), style);
     }
 }
+
 class Renderer {
   public:
     ~Renderer() {
@@ -1169,7 +1395,8 @@ class Renderer {
     void push_constants(const job::Transform& transform, float alpha, bool use_mask = false,
                         const float* multiply = nullptr, const float* screen = nullptr,
                         bool inverted_mask = false, float radius = 0.0F, float width = 0.0F,
-                        float height = 0.0F, float output_mode = 0.0F, bool coverage_only = false);
+                        float height = 0.0F, float output_mode = 0.0F, bool coverage_only = false,
+                        const std::array<float, 4>* border = nullptr, float border_width = 0.0F);
     void push_constants_mask(const job::Transform& transform, float min_u, float min_v,
                              float size_u, float size_v);
     /// 由变换里的滤镜字段生成 pass 列表; 顺序与 WebGAL 的滤镜优先级一致。
@@ -1276,6 +1503,10 @@ class Renderer {
     float ui_font_scale_ = 1.0F;
     /// 选中的字体本身是否已经是粗体; 是的话不再用重绘模拟加粗。
     bool font_is_bold_ = false;
+    /// 一个 em 占多少"字号"单位: stbtt 的 `ScaleForPixelHeight` 让 ascent−descent 等于字号,
+    /// 而 CSS 的 em 是 unitsPerEm, 两者差一个比例 (微软雅黑约 0.76)。模板里的 em 长度
+    /// (选项的内边距/外边距) 要按它换算, 否则会偏大三分之一。
+    float em_ratio_ = 0.76F;
     bool disable_filters_ = false;
     VkImage stencil_image_ = VK_NULL_HANDLE;
     VkDeviceMemory stencil_memory_ = VK_NULL_HANDLE;
@@ -1684,6 +1915,13 @@ bool Renderer::load_font(const std::filesystem::path& project_root, std::string&
         return false;
     }
     text_.pixels.assign(static_cast<std::size_t>(kAtlasSize) * kAtlasSize, 0);
+    // 模板里的 em 长度 (选项的内边距/外边距) 按字体的 em 换算: 字号走的是
+    // `ScaleForPixelHeight` (ascent−descent), 而 CSS 的 em 是 unitsPerEm。
+    const float height_scale = stbtt_ScaleForPixelHeight(&text_.font, 1.0F);
+    const float em_scale = stbtt_ScaleForMappingEmToPixels(&text_.font, 1.0F);
+    if (height_scale > 0.0F && em_scale > 0.0F) {
+        em_ratio_ = height_scale / em_scale;
+    }
     font_path_ = selected;
     font_write_time_ = stamp_code ? std::filesystem::file_time_type{} : write_time;
     return true;
@@ -1897,9 +2135,10 @@ bool Renderer::prepare_text(const job::Plan& plan, std::string& error) {
             }
         }
     }
-    // 选项的字号来自 `.Choose_item` 的 font-size, 与正文的 text_scale 不是一回事。
+    // 选项的字号来自 `.Choose_item` 的 font-size: 它是相对 `#root` 25.6px 的百分比, 与正文
+    // 的 text_scale 不是一回事 (见绘制那里)。必须与绘制用**同一个**字号, 否则字形进不了图集。
     const int choice_size =
-        std::max(12, static_cast<int>(std::lround(font_px("medium") * ui_style_.choice_font_ratio *
+        std::max(12, static_cast<int>(std::lround(25.6F * ui_style_.choice_font_ratio *
                                                   ui_style_.scale * ui_font_scale_)));
     // 电影模式字幕固定用 medium 的 250%, 与 `textboxFilm.module.scss` 一致。
     const int film_size = std::max(
@@ -4847,7 +5086,8 @@ const std::vector<std::string>& Renderer::wrap_text(const std::string& text, int
 void Renderer::push_constants(const job::Transform& transform, float alpha, bool use_mask,
                               const float* multiply, const float* screen, bool inverted_mask,
                               float radius, float width, float height, float output_mode,
-                              bool coverage_only) {
+                              bool coverage_only, const std::array<float, 4>* border,
+                              float border_width) {
     PushConstants constants{};
     // tint 在这里承载两类东西: 场景元素的通道乘法 (color_r/g/b, 现在由滤镜链负责,
     // 只对直通路径生效) 与文字/底板/选项的填充色。两者不会同时出现。
@@ -4880,6 +5120,15 @@ void Renderer::push_constants(const job::Transform& transform, float alpha, bool
     constants.mask_transform[3] = output_mode;
     // R8 覆盖率贴图 (文字图集): 颜色由 tint 给, alpha 只取贴图的 R 通道。
     constants.adjust[0] = coverage_only ? 1.0F : 0.0F;
+    // 圆角矩形的边框: `adjust[1]` 是宽度 (导出像素), `fx` 是边框色。`quad.frag` 把它
+    // 画在圆角外沿向内的一圈上 (见那里的注释), 滤镜链不读这两个字段。
+    if (border != nullptr && border_width > 0.0F) {
+        constants.adjust[1] = border_width;
+        constants.fx[0] = (*border)[0];
+        constants.fx[1] = (*border)[1];
+        constants.fx[2] = (*border)[2];
+        constants.fx[3] = (*border)[3];
+    }
     vkCmdPushConstants(command_, pipeline_layout_,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                        sizeof(constants), &constants);
@@ -5285,11 +5534,14 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
     const auto live2d_finished = std::chrono::steady_clock::now();
 
     const auto add_rect = [&](float x, float y, float width, float height, float red, float green,
-                              float blue, float alpha, float radius = 0.0F) {
+                              float blue, float alpha, float radius = 0.0F,
+                              std::array<float, 4> border = {}, float border_width = 0.0F) {
         DrawItem item;
         item.descriptor = solid_.descriptor;
         item.alpha = alpha;
         item.radius = radius;
+        item.border = border;
+        item.border_width = border_width;
         item.width = width;
         item.height = height;
         item.transform.color_r = red;
@@ -5525,38 +5777,99 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
             continue;
         }
         const float k = ui_style_.scale;
-        const int font = std::max(
-            12, static_cast<int>(std::lround(font_px("medium") * ui_style_.choice_font_ratio * k *
-                                             ui_font_scale_)));
-        const float pad_x = ui_style_.choice_padding_x * k;
-        const float pad_y = ui_style_.choice_padding_y * k;
-        const float row_h = static_cast<float>(font) * 1.2F + pad_y * 2.0F;
-        const float gap = std::max(4.0F, ui_style_.choice_gap * k);
+        const float stage_w = static_cast<float>(stage_w_);
+        const float stage_h = static_cast<float>(stage_h_);
+        // 选项字号来自 `.Choose_item` 的 font-size, 它是相对 `#root` 25.6px 的百分比,
+        // 与正文的 `getTextSize()` 无关。按正文基础字号算会把选项放大一倍。
+        const int font =
+            std::max(12, static_cast<int>(std::lround(25.6F * ui_style_.choice_font_ratio * k *
+                                                      ui_font_scale_)));
+        // 模板里的 em 长度 (内边距/外边距) 要用"一个 em 占多少导出像素"来换算。
+        const float em = em_ratio_ * static_cast<float>(font);
+        const float pad_x = ui_style_.choice_padding_x.resolve(em, k);
+        const float pad_y = ui_style_.choice_padding_y.resolve(em, k);
+        const float margin_top = ui_style_.choice_margin_top.resolve(em, k);
+        const float margin_bottom = ui_style_.choice_margin_bottom.resolve(em, k);
+        const float border_w = ui_style_.choice_border.resolve(em, k);
         const float radius = ui_style_.choice_radius * k;
-        const float total_h = row_h * static_cast<float>(choice.options.size()) +
-                              gap * static_cast<float>(choice.options.size() - 1);
-        float row_y = (static_cast<float>(stage_h_) - total_h) * 0.5F;
-        for (std::size_t index = 0; index < choice.options.size(); ++index) {
-            const std::string& prompt = choice.options[index].prompt;
-            const float row_w = measure_text(prompt, font) + pad_x * 2.0F;
-            const float row_x = (static_cast<float>(stage_w_) - row_w) * 0.5F;
-            if (index == choice.selected) {
-                add_rect(row_x - 6.0F, row_y - 4.0F, row_w + 12.0F, row_h + 8.0F,
-                         ui_style_.choice_selected[0], ui_style_.choice_selected[1],
-                         ui_style_.choice_selected[2], ui_style_.choice_selected[3], radius + 4.0F);
-            } else {
-                add_rect(row_x, row_y, row_w, row_h, ui_style_.choice_background[0],
-                         ui_style_.choice_background[1], ui_style_.choice_background[2],
-                         ui_style_.choice_background[3], radius);
+        // 引擎的选项底板宽度是 `max(文字宽, min-width)`: 短选项靠外层容器的 min-width
+        // 撑到同一宽度, 长选项才单独变宽 (CSS 里 min-width 是下限, 不是固定宽度)。
+        const float min_w = ui_style_.choice_min_width * k;
+        const float pill_h = kChoiceLineHeight * em + pad_y * 2.0F + border_w * 2.0F;
+        // 外层容器 `.Choose_item_outer` 的盒子还含 `.Choose_item` 的上下外边距, 选项之间
+        // 的间距就是两个外边距之和 (flex item 的 margin 不合并)。
+        const float row_h = pill_h + margin_top + margin_bottom;
+        const float total_h = row_h * static_cast<float>(choice.options.size());
+        // `.Choose_Main` 的内边距单位是 em, 但它的字号继承自 `#root` (25.6px)。
+        const float root_em = em_ratio_ * 25.6F * k;
+        const float pad_left = ui_style_.choice_pad_left.resolve(root_em, k);
+        const float pad_right = ui_style_.choice_pad_right.resolve(root_em, k);
+        const float pad_top = ui_style_.choice_pad_top.resolve(root_em, k);
+        const float pad_bottom = ui_style_.choice_pad_bottom.resolve(root_em, k);
+        // 容器高度: 默认撑满舞台 (`justify-content` 才有可分配的高度); 模板明确写了内容高度
+        // (`height: auto` / 更矮的 px) 时由内容撑开, 选项从 `padding-top` 开始排。
+        const float box_h = ui_style_.choice_fill_height
+                                ? stage_h
+                                : std::min(stage_h, total_h + pad_top + pad_bottom);
+        if (ui_style_.choice_container[3] > 0.001F) {
+            add_rect(0.0F, 0.0F, stage_w, box_h, ui_style_.choice_container[0],
+                     ui_style_.choice_container[1], ui_style_.choice_container[2],
+                     ui_style_.choice_container[3], 0.0F);
+        }
+        const float content_w = std::max(0.0F, stage_w - pad_left - pad_right);
+        const float content_h = std::max(0.0F, box_h - pad_top - pad_bottom);
+        float row_y = pad_top;
+        if (ui_style_.choice_fill_height) {
+            const float free_h = std::max(0.0F, content_h - total_h);
+            if (ui_style_.choice_justify == ChoiceAlign::End) {
+                row_y += free_h;
+            } else if (ui_style_.choice_justify == ChoiceAlign::Center) {
+                row_y += free_h * 0.5F;
             }
-            const float baseline = row_y + row_h * 0.5F + 0.32F * static_cast<float>(font);
+        }
+        for (const auto& option : choice.options) {
+            // 边框占在盒子最外圈, 所以也计入文字的可用宽度 (与 content-box 的引擎一致)。
+            float row_w =
+                std::max(measure_text(option.prompt, font) + pad_x * 2.0F + border_w * 2.0F, min_w);
+            if (ui_style_.choice_align == ChoiceAlign::Stretch) {
+                row_w = content_w;
+            }
+            float row_x = pad_left;
+            if (ui_style_.choice_align == ChoiceAlign::End) {
+                row_x += content_w - row_w;
+            } else if (ui_style_.choice_align == ChoiceAlign::Center) {
+                row_x += (content_w - row_w) * 0.5F;
+            }
+            // `.Choose_item_outer` 与选项同宽同高, 底色来自模板; 引擎默认模板没有底色。
+            if (ui_style_.choice_outer[3] > 0.001F) {
+                add_rect(row_x, row_y, row_w, row_h, ui_style_.choice_outer[0],
+                         ui_style_.choice_outer[1], ui_style_.choice_outer[2],
+                         ui_style_.choice_outer[3], radius);
+            }
+            const float pill_y = row_y + margin_top;
+            // `border` 颜色透明时 (引擎默认模板就是 3px transparent) 只占尺寸, 不画。
+            const bool draw_border = border_w > 0.01F && ui_style_.choice_border_color[3] > 0.01F;
+            add_rect(row_x, pill_y, row_w, pill_h, ui_style_.choice_background[0],
+                     ui_style_.choice_background[1], ui_style_.choice_background[2],
+                     ui_style_.choice_background[3], radius, ui_style_.choice_border_color,
+                     draw_border ? border_w : 0.0F);
+            const float baseline = pill_y + pill_h * 0.5F + 0.32F * static_cast<float>(font);
+            const float text_left = row_x + border_w + pad_x;
+            const float text_right = row_x + row_w - border_w - pad_x;
+            float text_x = (text_left + text_right) * 0.5F;
+            bool center_text = true;
+            if (ui_style_.choice_text_align == ChoiceAlign::Start) {
+                text_x = text_left;
+                center_text = false;
+            } else if (ui_style_.choice_text_align == ChoiceAlign::End) {
+                text_x = text_right - measure_text(option.prompt, font);
+                center_text = false;
+            }
             std::size_t revealed = 0;
-            const auto& color =
-                index == choice.selected ? ui_style_.choice_selected_text : ui_style_.choice_text;
-            append_text(items, prompt, static_cast<float>(stage_w_) * 0.5F, baseline, font, 1.0F,
-                        revealed, std::numeric_limits<std::size_t>::max(), color, false, 0.0F,
-                        true);
-            row_y += row_h + gap;
+            append_text(items, option.prompt, text_x, baseline, font, 1.0F, revealed,
+                        std::numeric_limits<std::size_t>::max(), ui_style_.choice_text, false, 0.0F,
+                        center_text);
+            row_y += row_h;
         }
     }
 
@@ -6038,7 +6351,7 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
         // 层里保持 1.0 alpha: 引擎把容器 alpha 放在滤镜链最后, 泛光不该被淡入淡出压暗。
         push_constants(items[index].transform, 1.0F, false, nullptr, nullptr, false,
                        items[index].radius, items[index].width, items[index].height, 2.0F,
-                       items[index].coverage_only);
+                       items[index].coverage_only, &items[index].border, items[index].border_width);
         draw_item(index);
         end_layer_pass();
     };
@@ -6304,7 +6617,8 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
                 // 所以这里每次都重新绑一次 (两次绑定可以忽略不计)。
                 vkCmdBindPipeline(command_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
                 push_constants(item.transform, item.alpha, false, nullptr, nullptr, false,
-                               item.radius, item.width, item.height);
+                               item.radius, item.width, item.height, 0.0F, item.coverage_only,
+                               &item.border, item.border_width);
                 draw_item(index);
                 continue;
             }
@@ -6386,13 +6700,15 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
         for (std::size_t index = scene_item_count; index < ui_end; ++index) {
             push_constants(items[index].transform, items[index].alpha, false, nullptr, nullptr,
                            false, items[index].radius, items[index].width, items[index].height,
-                           0.0F, items[index].coverage_only);
+                           0.0F, items[index].coverage_only, &items[index].border,
+                           items[index].border_width);
             draw_item(index);
         }
         for (std::size_t index = video_quad_index; index < items.size(); ++index) {
             push_constants(items[index].transform, items[index].alpha, false, nullptr, nullptr,
                            false, items[index].radius, items[index].width, items[index].height,
-                           0.0F, items[index].coverage_only);
+                           0.0F, items[index].coverage_only, &items[index].border,
+                           items[index].border_width);
             draw_item(index);
         }
     };

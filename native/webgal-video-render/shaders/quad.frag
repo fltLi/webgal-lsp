@@ -53,15 +53,24 @@ void main() {
     color.rgb *= pc.multiply.rgb;
     color.rgb += pc.screen.rgb * (1.0 - color.rgb);
 
+    float alpha = color.a * pc.tint.a;
     if (pc.shape.z > 0.001) {
         vec2 half_size = pc.shape.yz * 0.5;
         vec2 point = abs((v_uv - 0.5) * pc.shape.yz) - half_size + vec2(pc.shape.x);
         float distance_value = length(max(point, vec2(0.0)))
             + min(max(point.x, point.y), 0.0) - pc.shape.x;
-        color.a *= 1.0 - smoothstep(-0.75, 0.75, distance_value);
+        // CSS `border`: 沿圆角外沿向内的 `width` 像素换成边框色。边框宽度与颜色由 UI
+        // 样式表给 (`adjust.y` / `fx`), 单位是导出像素; 0 表示没有边框。
+        float border = pc.adjust.y;
+        if (border > 0.0) {
+            // `inside` 在边框以内是 1、边框那一圈是 0 (distance 是到圆角外沿的距离)。
+            float inside = 1.0 - smoothstep(-border - 0.75, -border + 0.75, distance_value);
+            color.rgb = mix(pc.fx.rgb, color.rgb, inside);
+            alpha = mix(pc.fx.a, alpha, inside);
+        }
+        alpha *= 1.0 - smoothstep(-0.75, 0.75, distance_value);
     }
 
-    float alpha = color.a * pc.tint.a;
     // mode 2: 画进立绘层。输出预乘 alpha, 颜色调整留给滤镜链, 层里保持 1.0 alpha。
     if (pc.mask_transform.w > 1.5) {
         out_color = vec4(color.rgb * alpha, alpha);

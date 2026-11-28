@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -60,6 +61,19 @@ const std::filesystem::path& project_root() {
         std::filesystem::remove_all(path, code);
         std::filesystem::create_directories(path / "game" / "background", code);
         std::filesystem::create_directories(path / "game" / "figure", code);
+        return path;
+    }();
+    return root;
+}
+
+/// 带自定义选项模板的工程目录; 与默认 fixture 分开, 免得模板影响别的用例。
+const std::filesystem::path& template_project_root() {
+    static const std::filesystem::path root = [] {
+        auto path = std::filesystem::temp_directory_path() / "webgal-render-test-template";
+        std::error_code code;
+        std::filesystem::remove_all(path, code);
+        std::filesystem::create_directories(path / "game" / "background", code);
+        std::filesystem::create_directories(path / "game" / "template" / "Stage" / "Choose", code);
         return path;
     }();
     return root;
@@ -121,6 +135,21 @@ void add_text(job::Plan& plan) {
     }
     segment.lines.push_back(std::move(line));
     plan.texts.push_back(std::move(segment));
+}
+
+/// 一条选择枝; `selected` 越界即"没有选中态" (选中的那条会多画一圈高亮底面)。
+void add_choice(job::Plan& plan, std::vector<std::string> prompts, std::size_t selected = 99) {
+    job::ChoiceSegment segment;
+    segment.start_us = 0;
+    segment.end_us = 1'000'000;
+    segment.selected = selected;
+    for (auto& prompt : prompts) {
+        job::ChoiceOption option;
+        option.prompt = std::move(prompt);
+        option.target = "scene/next.txt";
+        segment.options.push_back(std::move(option));
+    }
+    plan.choices.push_back(std::move(segment));
 }
 
 /// UI 场景背景: 上方 2/5 是棋盘格 (给抗锯齿提供硬边), 其余是纯色 —— 文字框下面是平的,
@@ -257,6 +286,43 @@ std::size_t count_differences(const Frame& first, const Frame& second, std::uint
         }
     }
     return count;
+}
+
+/// 一条选项底板的几何: 纵向区间与横向跨度。
+struct ChoiceBar {
+    std::uint32_t top = 0;
+    std::uint32_t bottom = 0;
+    std::uint32_t left = 0;
+    std::uint32_t right = 0;
+};
+
+/// 扫出画面里所有选项底板。纵向位置取决于字号与内边距, 所以不写死坐标: 一条底板从圆角
+/// 到圆角每一行都有亮像素 (文字是暗色, 只压在底板上), 行与行之间是纯背景, 因此按
+/// "连续有亮像素的行"分组即可; 跨度取组内所有亮像素的极值, 不受文字影响。
+std::vector<ChoiceBar> choice_bars(const Frame& frame) {
+    const auto lit = [&](std::uint32_t x, std::uint32_t y) { return frame.at(x, y)[0] > 190; };
+    std::vector<ChoiceBar> bars;
+    for (std::uint32_t y = 0; y < frame.height; ++y) {
+        std::uint32_t left = frame.width;
+        std::uint32_t right = 0;
+        for (std::uint32_t x = 0; x < frame.width; ++x) {
+            if (lit(x, y)) {
+                left = std::min(left, x);
+                right = std::max(right, x);
+            }
+        }
+        if (left > right) {
+            continue;
+        }
+        if (!bars.empty() && y == bars.back().bottom + 1) {
+            bars.back().bottom = y;
+            bars.back().left = std::min(bars.back().left, left);
+            bars.back().right = std::max(bars.back().right, right);
+        } else {
+            bars.push_back(ChoiceBar{y, y, left, right});
+        }
+    }
+    return bars;
 }
 
 /// 居中立绘层 (id 不含 left/right, 因此落在舞台中心)。
@@ -990,6 +1056,381 @@ TEST_CASE("ui text stays out of the antialiasing pass") {
     CHECK(count_differences(off.frame, ssaa.frame, split, height) == 0);
     CHECK(count_differences(off.frame, msaa.frame, split, height) == 0);
     CHECK(count_differences(off.frame, smaa.frame, split, height) == 0);
+}
+
+TEST_CASE("choice rows keep the template min-width") {
+    // 引擎把每个选项套在 `.Choose_item_outer` 里, 外层默认 `min-width: 50%`; 于是短选项的
+    // 底板是舞台宽的一半、彼此等宽, 整块在舞台上垂直居中 (`.Choose_Main` 默认
+    // `justify-content: center`)。按文字量逐个收窄会让导出的选项明显比引擎窄。
+    constexpr std::uint32_t width = 640;
+    constexpr std::uint32_t height = 360;
+    auto plan = make_plan(width, height);
+    plan.ui_enabled = true;
+    add_background(plan);
+    add_choice(plan, {"A", "B"});
+    REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
+                            Rgba{128, 128, 128, 255}));
+    const auto frame = render_one(plan, 0, 0);
+    if (frame.status == RenderStatus::NoGpu) {
+        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
+    }
+    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
+        SKIP("本机没有可用字体, 无法验证选项: " << frame.error);
+    }
+    REQUIRE(frame.status == RenderStatus::Ok);
+
+    const auto bars = choice_bars(frame.frame);
+    REQUIRE(bars.size() == 2);
+    for (const auto& bar : bars) {
+        INFO("选项底板 x ∈ [" << bar.left << ", " << bar.right << "]");
+        // 50% 的舞台宽 = 320, 左端从 160 开始; 圆角与半像素取整留 3px 余量。
+        CHECK(bar.left >= 157);
+        CHECK(bar.left <= 163);
+        CHECK(bar.right >= 476);
+        CHECK(bar.right <= 482);
+    }
+    CHECK(bars[0].right - bars[0].left == bars[1].right - bars[1].left);
+    // 垂直居中: 整块上下留白相等 (引擎实测 173 高的行在 1440 舞台上从 547 开始)。
+    const std::uint32_t above = bars[0].top;
+    const std::uint32_t below = height - 1 - bars[1].bottom;
+    INFO("上留白 " << above << ", 下留白 " << below);
+    CHECK(above >= 140);
+    CHECK(above <= 154);
+    const std::uint32_t gap_delta = above > below ? above - below : below - above;
+    CHECK(gap_delta <= 3);
+
+    // `.Choose_Main` 的底色 (引擎默认 5% 黑) 盖住整个舞台: 128 → 128 × 0.95 ≈ 122。
+    require_channel_range(frame.frame, 4, 4, 118, 126);
+    // 底板是 `rgba(255,255,255,0.65)` 压在暗过的背景上: 122 × 0.35 + 255 × 0.65 ≈ 208。
+    // 取样点避开居中的文字。
+    require_channel_range(frame.frame, bars[0].left + 20, (bars[0].top + bars[0].bottom) / 2, 203,
+                          213);
+}
+
+TEST_CASE("choice rows grow past the min-width only for long prompts") {
+    // `min-width` 是下限而不是固定宽度: 文字超过一半时只有那一条变宽, 其余仍是半宽
+    // (与引擎的 CSS 一致, 不是"所有选项都撑到最宽那条")。
+    constexpr std::uint32_t width = 640;
+    constexpr std::uint32_t height = 360;
+    auto plan = make_plan(width, height);
+    plan.ui_enabled = true;
+    add_background(plan);
+    std::string long_prompt;
+    for (int index = 0; index < 30; ++index) {
+        long_prompt += "测"; // 每个字一个 em, 30 个字超过一半宽度, 整条仍留在舞台内。
+    }
+    add_choice(plan, {"A", long_prompt});
+    REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
+                            Rgba{128, 128, 128, 255}));
+    const auto frame = render_one(plan, 0, 0);
+    if (frame.status == RenderStatus::NoGpu) {
+        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
+    }
+    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
+        SKIP("本机没有可用字体, 无法验证选项: " << frame.error);
+    }
+    REQUIRE(frame.status == RenderStatus::Ok);
+
+    const auto bars = choice_bars(frame.frame);
+    REQUIRE(bars.size() == 2);
+    const std::uint32_t short_bar = bars[0].right - bars[0].left;
+    const std::uint32_t long_bar = bars[1].right - bars[1].left;
+    INFO("第一条宽 " << short_bar << ", 第二条宽 " << long_bar);
+    CHECK(short_bar >= 316);
+    CHECK(short_bar <= 322);
+    CHECK(long_bar > short_bar + 100);
+    CHECK(bars[1].left < bars[0].left);
+    CHECK(bars[1].right > bars[0].right);
+}
+
+TEST_CASE("choice rows follow the template layout") {
+    // 示例工程 cinematic 的模板: `.Choose_Main` 只写了对齐与内边距 (没有 `height: 100%`),
+    // 所以在引擎里容器由内容撑开、贴顶, 选项靠 `align-items: end` 贴右边 600px 的竖条。
+    constexpr std::uint32_t width = 640;
+    constexpr std::uint32_t height = 360;
+    const auto& root = template_project_root();
+    const std::string css = R"(
+.Choose_Main {
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  justify-content: end;
+  padding-right: 120px;
+  padding-bottom: 450px;
+}
+.Choose_item {
+  padding: 20px 50px;
+  font-size: 200%;
+  border-radius: 60px;
+  background: #ffffff98;
+  color: rgb(48, 48, 48);
+  text-align: left;
+}
+.Choose_item_outer { width: auto; min-width: 600px; }
+)";
+    {
+        std::ofstream file(root / "game" / "template" / "Stage" / "Choose" / "choose.scss",
+                           std::ios::binary);
+        REQUIRE(file.good());
+        file << css;
+    }
+    REQUIRE(
+        write_solid_png(root / "game" / "background" / "bg.png", 8, 8, Rgba{128, 128, 128, 255}));
+    auto plan = make_plan(width, height);
+    plan.project_root = webgal::to_utf8(root);
+    plan.ui_enabled = true;
+    add_background(plan);
+    add_choice(plan, {"A", "B"});
+    const auto frame = render_one(plan, 0, 0);
+    if (frame.status == RenderStatus::NoGpu) {
+        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
+    }
+    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
+        SKIP("本机没有可用字体, 无法验证选项: " << frame.error);
+    }
+    REQUIRE(frame.status == RenderStatus::Ok);
+
+    const auto bars = choice_bars(frame.frame);
+    REQUIRE(bars.size() == 2);
+    for (const auto& bar : bars) {
+        INFO("选项底板 x ∈ [" << bar.left << ", " << bar.right << "] y ∈ [" << bar.top << ", "
+                              << bar.bottom << "]");
+        // min-width 600px / 2560 × 640 = 150, 右端 = 640 − padding-right 120px × 0.25 = 610。
+        CHECK(bar.right >= 606);
+        CHECK(bar.right <= 612);
+        CHECK(bar.right - bar.left >= 147);
+        CHECK(bar.right - bar.left <= 153);
+    }
+    // 模板的 `.Choose_Main` 没有写高度 → 按满屏处理, `justify-content: end` + `padding-bottom`
+    // 把整块推到底部: 内容区 = 360 − 450px × 0.25 = 247.5, 底部就是 247.5。
+    CHECK(bars[1].bottom >= 240);
+    CHECK(bars[1].bottom <= 251);
+    CHECK(bars[0].top >= 175);
+    // 底色是 transparent: 舞台没有被压暗。
+    require_channel_range(frame.frame, 4, 4, 126, 130);
+
+    // 换回没有模板的工程必须回到引擎默认的半屏宽度: 渲染器跨导出复用, 上一次读到的
+    // 模板值不能漏到下一个工程。
+    REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
+                            Rgba{128, 128, 128, 255}));
+    auto plain = make_plan(width, height);
+    plain.ui_enabled = true;
+    add_background(plain);
+    add_choice(plain, {"A", "B"});
+    const auto after = render_one(plain, 0, 0);
+    REQUIRE(after.status == RenderStatus::Ok);
+    const auto plain_bars = choice_bars(after.frame);
+    REQUIRE(plain_bars.size() == 2);
+    INFO("换工程后的选项底板 x ∈ [" << plain_bars[0].left << ", " << plain_bars[0].right << "]");
+    CHECK(plain_bars[0].left >= 157);
+    CHECK(plain_bars[0].left <= 163);
+    CHECK(plain_bars[0].right >= 476);
+    CHECK(plain_bars[0].right <= 482);
+}
+
+TEST_CASE("choice item outer background covers the row box") {
+    // `.Choose_item_outer` 是选项外面那层; 模板给它底色时, 引擎会连 `.Choose_item` 的上下
+    // 外边距一起铺满 (flex item 的 margin 不合并)。默认模板没有底色, 所以平时什么都不画。
+    constexpr std::uint32_t width = 640;
+    constexpr std::uint32_t height = 360;
+    const auto& root = template_project_root();
+    const std::string css = R"(
+.Choose_Main { background: transparent; height: 100%; }
+.Choose_item {
+  padding: 0.25em 1em 0.25em 1em;
+  font-size: 265%;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.65);
+  color: #8E354A;
+}
+.Choose_item_outer { min-width: 50%; background: rgba(255, 0, 0, 1); }
+)";
+    {
+        std::ofstream file(root / "game" / "template" / "Stage" / "Choose" / "choose.scss",
+                           std::ios::binary);
+        REQUIRE(file.good());
+        file << css;
+    }
+    REQUIRE(
+        write_solid_png(root / "game" / "background" / "bg.png", 8, 8, Rgba{128, 128, 128, 255}));
+    auto plan = make_plan(width, height);
+    plan.project_root = webgal::to_utf8(root);
+    plan.ui_enabled = true;
+    add_background(plan);
+    add_choice(plan, {"A", "B"});
+    const auto frame = render_one(plan, 0, 0);
+    if (frame.status == RenderStatus::NoGpu) {
+        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
+    }
+    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
+        SKIP("本机没有可用字体, 无法验证选项: " << frame.error);
+    }
+    REQUIRE(frame.status == RenderStatus::Ok);
+
+    const auto bars = choice_bars(frame.frame);
+    // 外层底色把两行连成一块 (行盒之间没有空隙, 间距在行盒内部的 margin 里)。
+    REQUIRE(bars.size() == 1);
+    const std::uint32_t x = bars[0].left + 20;
+    INFO("行盒 y ∈ [" << bars[0].top << ", " << bars[0].bottom << "]");
+    // 行盒顶端还是纯红的外层底色。
+    require_pixel(frame.frame, x, bars[0].top + 1, Rgba{255, 0, 0, 255}, 4);
+    // 往下第一条不再是红色的像素就是底板上沿, 中间隔着 `margin: 0.25em` (约 4px)。
+    std::uint32_t pill_top = bars[0].top;
+    while (pill_top <= bars[0].bottom && frame.frame.at(x, pill_top)[1] < 40) {
+        ++pill_top;
+    }
+    INFO("底板从 y=" << pill_top << " 开始 (行盒顶端 " << bars[0].top << ")");
+    CHECK(pill_top - bars[0].top >= 2);
+    CHECK(pill_top - bars[0].top <= 7);
+    // 底板压在红底上: 255 × 0.65 + 0 × 0.35 = 166。
+    require_pixel(frame.frame, x, pill_top + 2, Rgba{255, 166, 166, 255}, 6);
+}
+
+TEST_CASE("choice container without a height stays centred") {
+    // 回归: 模板里的 `.Choose_Main` 只写了背景/对齐、没写 `height` 时, 引擎里选项仍然是**居中**
+    // 的 (作者就是按"铺满舞台的 flex 容器"写的)。曾经把它当成"内容高度"处理, 选项会贴到画面
+    // 顶部 —— 容器缺省必须按满屏算。
+    constexpr std::uint32_t width = 640;
+    constexpr std::uint32_t height = 360;
+    const auto& root = template_project_root();
+    const std::string css = R"(
+.Choose_Main {
+  background: rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-flow: column;
+  justify-content: center;
+  align-items: center;
+}
+.Choose_item {
+  padding: 0.25em 1em 0.25em 1em;
+  font-size: 265%;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.65);
+  color: #8E354A;
+}
+.Choose_item_outer { min-width: 50%; }
+)";
+    {
+        std::ofstream file(root / "game" / "template" / "Stage" / "Choose" / "choose.scss",
+                           std::ios::binary);
+        REQUIRE(file.good());
+        file << css;
+    }
+    REQUIRE(
+        write_solid_png(root / "game" / "background" / "bg.png", 8, 8, Rgba{128, 128, 128, 255}));
+    auto plan = make_plan(width, height);
+    plan.project_root = webgal::to_utf8(root);
+    plan.ui_enabled = true;
+    add_background(plan);
+    add_choice(plan, {"A", "B"});
+    const auto frame = render_one(plan, 0, 0);
+    if (frame.status == RenderStatus::NoGpu) {
+        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
+    }
+    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
+        SKIP("本机没有可用字体, 无法验证选项: " << frame.error);
+    }
+    REQUIRE(frame.status == RenderStatus::Ok);
+
+    const auto bars = choice_bars(frame.frame);
+    REQUIRE(bars.size() == 2);
+    const std::uint32_t above = bars[0].top;
+    const std::uint32_t below = height - 1 - bars[1].bottom;
+    INFO("上留白 " << above << ", 下留白 " << below);
+    CHECK(above >= 140);
+    CHECK(above <= 154);
+    const std::uint32_t gap_delta = above > below ? above - below : below - above;
+    CHECK(gap_delta <= 3);
+    // 半屏宽 + 整屏 5% 压暗 (与默认模板一致)。
+    CHECK(bars[0].right - bars[0].left >= 316);
+    CHECK(bars[0].right - bars[0].left <= 322);
+    require_channel_range(frame.frame, 4, 4, 118, 126);
+}
+
+TEST_CASE("choice item border is drawn and counts towards the pill size") {
+    // `.Choose_item` 的 `border` 占在盒子最外圈: 宽度要算进底板尺寸 (引擎是 content-box,
+    // 而内层又填满外层), 颜色不透明时沿圆角外沿向里画一圈。引擎默认模板是 3px 透明边框
+    // —— 看不见但占位; 示例工程 cinematic 是 0.1em 的白边。
+    constexpr std::uint32_t width = 640;
+    constexpr std::uint32_t height = 360;
+    const auto& root = template_project_root();
+    const auto write_template = [&](const std::string& css) {
+        std::ofstream file(root / "game" / "template" / "Stage" / "Choose" / "choose.scss",
+                           std::ios::binary);
+        REQUIRE(file.good());
+        file << css;
+    };
+    const auto render_with = [&](const std::string& css) {
+        write_template(css);
+        auto plan = make_plan(width, height);
+        plan.project_root = webgal::to_utf8(root);
+        plan.ui_enabled = true;
+        add_background(plan);
+        add_choice(plan, {"A", "B"});
+        return render_one(plan, 0, 0);
+    };
+    REQUIRE(
+        write_solid_png(root / "game" / "background" / "bg.png", 8, 8, Rgba{128, 128, 128, 255}));
+
+    // 16px 红边 (640 宽时 4px): 外圈是红的, 里面还是底板的半透明白。
+    const std::string red_border = R"(
+.Choose_Main { background: transparent; height: 100%; }
+.Choose_item {
+  padding: 0.25em 1em 0.25em 1em;
+  font-size: 265%;
+  border-radius: 8px;
+  border: 16px solid rgba(255, 0, 0, 1);
+  background: rgba(255, 255, 255, 0.65);
+  color: #8E354A;
+}
+.Choose_item_outer { min-width: 50%; }
+)";
+    const auto bordered = render_with(red_border);
+    if (bordered.status == RenderStatus::NoGpu) {
+        SKIP("本机没有可用的 Vulkan 设备: " << bordered.error);
+    }
+    if (bordered.status == RenderStatus::Failed &&
+        bordered.error.find("字体") != std::string::npos) {
+        SKIP("本机没有可用字体, 无法验证选项: " << bordered.error);
+    }
+    REQUIRE(bordered.status == RenderStatus::Ok);
+    const auto bars = choice_bars(bordered.frame);
+    REQUIRE(bars.size() == 2);
+    const std::uint32_t x = bars[0].left + 20;
+    INFO("红边底板 y ∈ [" << bars[0].top << ", " << bars[0].bottom << "]");
+    require_pixel(bordered.frame, x, bars[0].top + 1, Rgba{255, 0, 0, 255}, 6);
+    require_pixel(bordered.frame, x, (bars[0].top + bars[0].bottom) / 2, Rgba{210, 210, 210, 255},
+                  6);
+
+    // 同样的文字与内边距, 只是把 `min-width` 放开、边框宽度换掉: 40px 边框 (640 宽时
+    // 每边 10px) 应当让底板正好宽 20px。
+    const std::string base = R"(
+.Choose_Main { background: transparent; height: 100%; }
+.Choose_item {
+  padding: 0.25em 1em 0.25em 1em;
+  font-size: 265%;
+  border-radius: 8px;
+  border: )";
+    const std::string tail = R"(;
+  background: rgba(255, 255, 255, 0.65);
+  color: #8E354A;
+}
+.Choose_item_outer { min-width: 0; }
+)";
+    const auto without = render_with(base + "none" + tail);
+    REQUIRE(without.status == RenderStatus::Ok);
+    const auto thin_bars = choice_bars(without.frame);
+    REQUIRE(thin_bars.size() == 2);
+    const auto thick = render_with(base + "40px solid rgba(255, 0, 0, 1)" + tail);
+    REQUIRE(thick.status == RenderStatus::Ok);
+    const auto thick_bars = choice_bars(thick.frame);
+    REQUIRE(thick_bars.size() == 2);
+    const std::uint32_t thin_width = thin_bars[0].right - thin_bars[0].left;
+    const std::uint32_t thick_width = thick_bars[0].right - thick_bars[0].left;
+    INFO("无边框宽 " << thin_width << ", 40px 边框宽 " << thick_width);
+    CHECK(thick_width >= thin_width + 18);
+    CHECK(thick_width <= thin_width + 22);
 }
 
 TEST_CASE("film mode renders subtitles on the black band") {
