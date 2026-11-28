@@ -15,6 +15,10 @@
   (`audioOnly` / `disableFilters` / `uiOnly` / `stageOnly`)。
   两个速度的语义与 WebGAL 一致 (0..100, 越大越快), 默认 12 / 24。
 
+  错误/警告**不再堆在表单末尾**: 预检失败进顶部红色状态条并自动重试,
+  主按钮同时变成警告色的「仍然导出」; 非阻断警告默认折叠成一条琥珀色状态条,
+  字段问题就地贴在控件下方, 底部用 `footerLeading` 常驻「N 个问题需要处理 / N 处警告 / 预检通过」。
+
   导出开始后对话框**不关闭、也不回到表单**: 左列实时显示渲染器推来的预览帧与进度,
   右列保留本次导出的参数摘要; 底部按钮变成"取消"。完成/失败后仍停在这一屏;
   完成后预览位置换成成片播放器 (WAV 用 audio 控件), 底部多一个"删除文件"
@@ -58,6 +62,7 @@
   import { numberedOutputName, outputNameForScene } from '../lib/video-output';
   import { formatBytes, preflightSummary } from '../lib/videoExportEstimate';
   import { summarizeWarnings, warningLocation } from '../lib/videoExportWarnings';
+  import { deriveExportIssues } from '../lib/videoExportIssues';
   import { routeChainText, stopReasonLabel } from '../lib/videoRoute';
   import type { VideoExportPreferences } from '../lib/settings';
   import { actions, appStore } from '../state/store.svelte';
@@ -68,6 +73,7 @@
   import Input from './Input.svelte';
   import RouteRail from './RouteRail.svelte';
   import Select from './Select.svelte';
+  import StatusBanner from './StatusBanner.svelte';
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -133,7 +139,18 @@
   /** 用户标记「在此停止」的 `scene:line`；用普通对象而不是 Set（$state 不代理 Set）。 */
   let stopped = $state<Record<string, boolean>>({});
   let phase = $state<'idle' | 'working' | 'done' | 'failed'>('idle');
-  let errors = $state<string[]>([]);
+  /** 导出失败时展示在失败页的错误。 */
+  let exportErrors = $state<string[]>([]);
+  /** 操作失败（选目录 / 开日志 / 删除产物等），不阻止导出。 */
+  let operationErrors = $state<string[]>([]);
+  /** 项目信息是否已读完；未读完时不显示字段级错误，避免自动填名前的闪烁。 */
+  let formReady = $state(false);
+  let warningsOpen = $state(false);
+  let operationsOpen = $state(false);
+  /** 预检重试令牌；自动重试时自增，让预检 effect 重新排队。 */
+  let preflightRetry = $state(0);
+  /** 顶部状态条容器：footer 的问题摘要点击后滚回去。 */
+  let issuesEl = $state<HTMLDivElement | null>(null);
   /** 编译期警告 (暂不支持的演出等); 预检与导出开始时都会刷新这一份。 */
   let warnings = $state<VideoExportWarning[]>([]);
   const warningSummary = $derived(summarizeWarnings(warnings, 5));
@@ -214,13 +231,63 @@
 
   const busy = $derived(phase === 'working');
   const hasVisual = $derived(includeStage || includeUi);
-  const canExport = $derived(
-    Boolean(status?.supported) &&
-      outputDirectory.trim().length > 0 &&
-      outputName.trim().length > 0 &&
-      !busy &&
-      (contentMode === 'audio' || hasVisual)
+
+  /** 预检摘要: "预计 0:42 · 约 14.0 MB"。 */
+  const preflightText = $derived.by(() => {
+    if (!preflight) return '';
+    return preflightSummary(preflight.durationSeconds, preflight.estimatedBytes);
+  });
+
+  /** 设置页的问题摘要：字段 / 预检 / 警告 / 操作失败分开统计。 */
+  const issues = $derived(
+    deriveExportIssues({
+      supported: status?.supported === true,
+      formReady,
+      outputDirectory,
+      outputName,
+      contentMode,
+      hasVisual,
+      preflightError,
+      warningCount: warningSummary.total,
+      operationErrorCount: operationErrors.length,
+      preflightText,
+    })
   );
+  const canExport = $derived(!busy && issues.ready);
+  /** 预检失败时只有字段都填好才允许「仍然导出」；字段问题不绕过。 */
+  const fieldsReady = $derived(!issues.fields.directory && !issues.fields.name && !issues.fields.layers);
+  const canOverride = $derived(Boolean(status?.supported) && formReady && fieldsReady && !busy);
+  const primaryEnabled = $derived(preflightError ? canOverride : canExport);
+  /** 顶部是否真的有状态条；字段问题只走内联，不算。 */
+  const hasBanners = $derived(issues.blocking.length > 0 || warnings.length > 0 || operationErrors.length > 0);
+
+  /** 主按钮禁用时给一条可读原因，别让用户对着灰按钮猜。 */
+  const exportDisabledReason = $derived.by(() => {
+    if (!status) return formReady ? '无法读取项目信息' : '正在读取项目信息…';
+    if (!status.supported) return '当前构建不支持视频导出';
+    if (!formReady) return '正在读取项目信息…';
+    if (issues.fields.directory) return issues.fields.directory;
+    if (issues.fields.name) return issues.fields.name;
+    if (issues.fields.layers) return issues.fields.layers;
+    if (busy) return '正在导出';
+    return undefined;
+  });
+
+  /** 警告详情：与旧的列表同一套切片，只是改成状态条里的纯文本条目。 */
+  const warningDetails = $derived.by(() =>
+    warningSummary.shown
+      .map((warning) => {
+        const location = warningLocation(warning);
+        return location ? `${location} · ${warning.message}` : warning.message;
+      })
+      .concat(warningSummary.hidden > 0 ? [`另有 ${warningSummary.hidden} 处，详见导出日志。`] : [])
+  );
+
+  /** footer 的问题摘要点击后把顶部状态条滚回视野。 */
+  function scrollToIssues(): void {
+    issuesEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
   const percent = $derived(
     phase === 'done'
       ? 100
@@ -318,15 +385,15 @@
     return `路线没有走完${reason}：导出会在这里停止。`;
   });
 
-  /** 预检摘要: "预计 0:42 · 约 14.0 MB"。 */
-  const preflightText = $derived.by(() => {
-    if (!preflight) return '';
-    return preflightSummary(preflight.durationSeconds, preflight.estimatedBytes);
-  });
-
   /** 只把打开的「在此停止」标记交给后端。 */
   function stoppedKeys(): string[] {
     return Object.keys(stopped).filter((key) => stopped[key]);
+  }
+
+  /** 追加一条操作失败；同一条文案不重复堆叠。 */
+  function pushOperationError(message: string): void {
+    if (!message || operationErrors.includes(message)) return;
+    operationErrors = [...operationErrors, message];
   }
 
   /** 设置页与导出提交共用同一份选项映射, 避免"预检看到的"和"真正导出的"对不上。 */
@@ -406,6 +473,8 @@
   /* 预检: 参数/路线变化后合并 500ms 再编译一次计划。计划编译是毫秒级, 但输入过程中
      每次按键都跑一遍没有必要, 而且会把警告区刷得一闪一闪。 */
   $effect(() => {
+    // 「重试预检」通过自增这个令牌重新排队；这里读取它建立依赖。
+    void preflightRetry;
     if (!projectPath || phase !== 'idle' || status?.supported !== true) return;
     const source = projectPath;
     const scene = startScene;
@@ -424,6 +493,8 @@
           if (sequence !== preflightSequence) return;
           preflight = null;
           preflightError = videoExportErrorText(error);
+          // 预检都没通过时旧的警告已经不可信，别让它们和红色状态条并排出现。
+          warnings = [];
         }
       })();
     }, 500);
@@ -432,6 +503,18 @@
       preflightSequence += 1;
       clearTimeout(timer);
     };
+  });
+
+  /*
+   * 预检失败后静默重试：固定 2s 间隔，不做退避，也不在界面上提示。
+   * 成功、进入导出或关闭对话框时停。
+   */
+  $effect(() => {
+    if (phase !== 'idle' || !preflightError || status?.supported !== true) return;
+    const id = setInterval(() => {
+      preflightRetry += 1;
+    }, 2000);
+    return () => clearInterval(id);
   });
 
   onMount(() => {
@@ -446,7 +529,7 @@
         if (disposed) unlisten();
         else unlisteners.push(unlisten);
       } catch (error) {
-        errors = [...errors, String(error)];
+        pushOperationError(String(error));
       }
     };
 
@@ -527,8 +610,11 @@
       await updateAutomaticOutputName(startScene);
       await refreshRoute();
     } catch (error) {
-      errors = [String(error)];
+      operationErrors = [String(error)];
       phase = 'idle';
+    } finally {
+      // 无论成功失败，项目信息这一轮已经结束；字段错误可以开始显示。
+      formReady = true;
     }
   }
 
@@ -540,7 +626,7 @@
       routeComplete = preview.complete;
       routeStopReason = preview.stopReason;
     } catch (error) {
-      errors = [...errors, videoExportErrorText(error)];
+      pushOperationError(videoExportErrorText(error));
     }
   }
 
@@ -618,7 +704,7 @@
         else void updateAutomaticOutputName(startScene);
       }
     } catch (error) {
-      errors = [...errors, String(error)];
+      pushOperationError(String(error));
     }
   }
 
@@ -650,7 +736,7 @@
     } catch (error) {
       if (sequence !== outputCheckSequence) return;
       outputExists = false;
-      errors = [...errors, String(error)];
+      pushOperationError(String(error));
     }
   }
 
@@ -667,17 +753,18 @@
     return Math.min(max, Math.max(min, value));
   }
 
-  async function run(): Promise<void> {
+  async function run(ignorePreflight = false): Promise<void> {
     const source = projectPath;
     const target = output.trim();
     if (!source || !target) return;
-    if (contentMode !== 'audio' && !hasVisual) {
-      errors = ['至少勾选“包含舞台画面”或“包含文本框与选项”中的一项。'];
-      return;
-    }
+    // 预检失败默认阻止导出；顶部状态条的「仍然导出」会显式传 true。
+    if (!ignorePreflight && preflightError) return;
+    // 字段级问题仍然要拦：仍然导出只绕过预检，不绕过目录/名称/图层。
+    if (issues.fields.directory || issues.fields.name || issues.fields.layers) return;
 
     phase = 'working';
-    errors = [];
+    exportErrors = [];
+    operationErrors = [];
     warnings = [];
     notice = '';
     previewUrl = '';
@@ -719,7 +806,7 @@
         return;
       }
       phase = 'failed';
-      errors = [message];
+      exportErrors = [message];
       void refreshLogPath();
     }
   }
@@ -737,19 +824,14 @@
   async function openLog(): Promise<void> {
     if (!logPath) await refreshLogPath();
     if (!logPath) {
-      errors = [...errors, '未找到导出日志；本次导出可能还没有写出日志。'];
+      pushOperationError('未找到导出日志；本次导出可能还没有写出日志。');
       return;
     }
     try {
       await revealItemInDir(logPath);
     } catch (error) {
-      errors = [...errors, String(error)];
+      pushOperationError(String(error));
     }
-  }
-
-  /** 失败后按同一组参数再跑一次。 */
-  function retry(): void {
-    void run();
   }
 
   /** 在文件管理器里选中产物 (与资源浏览器的「在文件夹中显示」同一 API)。 */
@@ -759,7 +841,7 @@
     try {
       await revealItemInDir(target);
     } catch (error) {
-      errors = [...errors, String(error)];
+      pushOperationError(String(error));
     }
   }
 
@@ -792,7 +874,7 @@
       await moveToTrash(target);
       afterDelete('已删除导出的文件（在系统回收站里可以恢复）。');
     } catch (error) {
-      errors = [...errors, String(error)];
+      pushOperationError(String(error));
     }
   }
 
@@ -827,31 +909,10 @@
     try {
       await cancelVideoExport();
     } catch (error) {
-      errors = [String(error)];
+      pushOperationError(String(error));
     }
   }
 </script>
-
-{#snippet warningList()}
-  <div class="video-warnings">
-    <p class="video-warnings-title">
-      本片含 {warningSummary.total} 处暂未完整支持的演出，导出会继续。
-    </p>
-    <ul>
-      {#each warningSummary.shown as warning, index (index)}
-        <li>
-          {#if warningLocation(warning)}
-            <span class="video-warning-location">{warningLocation(warning)}</span>
-          {/if}
-          {warning.message}
-        </li>
-      {/each}
-      {#if warningSummary.hidden > 0}
-        <li>另有 {warningSummary.hidden} 处，详见导出日志。</li>
-      {/if}
-    </ul>
-  </div>
-{/snippet}
 
 <AppDialog
   title={phase === 'idle'
@@ -872,6 +933,35 @@
 >
   {#if phase === 'idle'}
     <div class="video-body">
+      {#if hasBanners}
+        <div class="video-issues" bind:this={issuesEl}>
+          {#if issues.blocking.length > 0}
+            {#key preflightError}
+              <StatusBanner level="error" title="预检失败" details={issues.blocking} open={true} />
+            {/key}
+          {/if}
+          {#if warnings.length > 0}
+            <StatusBanner
+              level="warning"
+              title={`本片含 ${warningSummary.total} 处暂未完整支持的演出，导出会继续。`}
+              details={warningDetails}
+              bind:open={warningsOpen}
+            />
+          {/if}
+          {#if operationErrors.length > 0}
+            <StatusBanner
+              level="warning"
+              title={`${operationErrors.length} 条操作未完成`}
+              details={operationErrors}
+              bind:open={operationsOpen}
+            >
+              {#snippet actions()}
+                <Button appearance="bare" onclick={() => (operationErrors = [])}>清除</Button>
+              {/snippet}
+            </StatusBanner>
+          {/if}
+        </div>
+      {/if}
       {#if status && !status.supported}
         <p class="muted">视频导出目前仅支持 Windows。</p>
       {/if}
@@ -886,6 +976,7 @@
           <div class="input-row">
             <input
               class="ui-input"
+              class:video-field-invalid={Boolean(issues.fields.directory)}
               readonly
               value={outputDirectory}
               title={outputDirectory}
@@ -893,12 +984,23 @@
             />
             <Button icon="FolderOpen" title="选择导出目录" onclick={() => void pickOutputDirectory()} />
           </div>
+          {#if issues.fields.directory}
+            <p class="settings-inline-error">{issues.fields.directory}</p>
+          {/if}
         </div>
         <div class="settings-field">
           <span class="settings-label">名称</span>
           <div class="video-output-name-row">
-            <Input bind:value={outputName} oninput={editOutputName} title="导出文件名" />
+            <Input
+              bind:value={outputName}
+              oninput={editOutputName}
+              title="导出文件名"
+              className={issues.fields.name ? 'video-field-invalid' : ''}
+            />
           </div>
+          {#if issues.fields.name}
+            <p class="settings-inline-error">{issues.fields.name}</p>
+          {/if}
           {#if outputExists}
             <span class="video-output-warning" role="status">同名文件已存在，导出将覆盖</span>
           {/if}
@@ -934,6 +1036,9 @@
           onChoose={chooseOption}
           onToggleStop={toggleStop}
         />
+        {#if routeNotice}
+          <p class="muted" role="status">{routeNotice}</p>
+        {/if}
       </section>
 
       <section class="settings-group">
@@ -1036,34 +1141,27 @@
             onchange={(checked) => (figureSideModern = checked)}
           />
         </div>
+        {#if issues.fields.layers}
+          <p class="settings-inline-error">{issues.fields.layers}</p>
+        {/if}
       </section>
-
-      {#if routeNotice}
-        <p class="muted">{routeNotice}</p>
-      {/if}
-      {#if preflightText}
-        <p class="muted">{preflightText}</p>
-      {/if}
-      {#if preflightError}
-        <p class="muted">预检失败：{preflightError}</p>
-      {/if}
-      {#if warnings.length > 0}
-        {@render warningList()}
-      {/if}
-
-      {#if errors.length > 0}
-        <div class="video-errors">
-          <ul>
-            {#each errors.slice(0, 8) as message, index (index)}
-              <li>{message}</li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
     </div>
   {:else}
     <div class="video-progress">
       <div class="video-progress-main">
+        {#if operationErrors.length > 0}
+          <StatusBanner
+            level="warning"
+            title={`${operationErrors.length} 条操作未完成`}
+            details={operationErrors}
+            bind:open={operationsOpen}
+          >
+            {#snippet actions()}
+              <Button appearance="bare" onclick={() => (operationErrors = [])}>清除</Button>
+            {/snippet}
+          </StatusBanner>
+        {/if}
+
         <div class="video-preview" class:video-preview-empty={previewUrl === '' && !playbackUrl}>
           {#if playbackUrl}
             <!-- key 块保证每次导出/重载都拿到新的播放器实例, 不沿用上一支片子的解码状态。 -->
@@ -1088,10 +1186,11 @@
         </div>
 
         {#if playbackError}
-          <div class="video-warnings">
-            <p class="video-warnings-title">{playbackError}</p>
-            <Button icon="ArrowClockwise" onclick={reloadPlayback}>重新加载</Button>
-          </div>
+          <StatusBanner level="error" title="成片无法播放" details={[playbackError]} open={true}>
+            {#snippet actions()}
+              <Button icon="ArrowClockwise" onclick={reloadPlayback}>重新加载</Button>
+            {/snippet}
+          </StatusBanner>
         {/if}
 
         <div class="video-progress-track">
@@ -1117,18 +1216,25 @@
           {/if}
         </div>
 
-        {#if warnings.length > 0}
-          {@render warningList()}
+        {#if phase === 'failed' && exportErrors.length > 0}
+          {#key finishedAt}
+            <StatusBanner
+              level="error"
+              title="导出失败"
+              details={exportErrors}
+              open={true}
+              className="video-error-scroll"
+            />
+          {/key}
         {/if}
 
-        {#if errors.length > 0}
-          <div class="video-errors">
-            <ul>
-              {#each errors.slice(0, 8) as message, index (index)}
-                <li>{message}</li>
-              {/each}
-            </ul>
-          </div>
+        {#if warnings.length > 0}
+          <StatusBanner
+            level="warning"
+            title={`本片含 ${warningSummary.total} 处暂未完整支持的演出，导出会继续。`}
+            details={warningDetails}
+            bind:open={warningsOpen}
+          />
         {/if}
       </div>
 
@@ -1168,6 +1274,27 @@
     </div>
   {/if}
 
+  {#snippet footerLeading()}
+    {#if phase === 'idle' && issues.footerText}
+      {#if issues.footerLevel === 'ok' || !hasBanners}
+        <span class="video-footer-status video-footer-status-{issues.footerLevel}" role="status">
+          {issues.footerText}
+        </span>
+      {:else}
+        <button
+          type="button"
+          class="video-footer-status video-footer-status-{issues.footerLevel}"
+          title="查看问题详情"
+          onclick={scrollToIssues}
+        >
+          {issues.footerText}
+        </button>
+      {/if}
+    {:else if phase === 'failed'}
+      <span class="video-footer-status video-footer-status-error">导出失败</span>
+    {/if}
+  {/snippet}
+
   {#snippet footer()}
     {#if busy}
       <Button onclick={() => void cancel()} disabled={cancelRequested}>
@@ -1178,13 +1305,20 @@
       <Button icon="FolderOpen" onclick={() => void openOutputFolder()}>打开所在目录</Button>
       <Button appearance="primary" onclick={onClose}>完成</Button>
     {:else if phase === 'failed'}
-      <Button onclick={() => (phase = 'idle')}>返回设置</Button>
-      <Button icon="ArrowClockwise" onclick={retry}>重试</Button>
       <Button icon="Document" onclick={() => void openLog()}>打开日志</Button>
       <Button appearance="primary" onclick={onClose}>关闭</Button>
     {:else}
       <Button onclick={onClose}>关闭</Button>
-      <Button appearance="primary" icon="Video" disabled={!canExport} onclick={() => void run()}>开始导出</Button>
+      <Button
+        appearance="primary"
+        icon="Video"
+        className={preflightError ? 'video-export-override' : ''}
+        disabled={!primaryEnabled}
+        title={exportDisabledReason}
+        onclick={() => void run(Boolean(preflightError))}
+      >
+        {preflightError ? '仍然导出' : '开始导出'}
+      </Button>
     {/if}
   {/snippet}
 </AppDialog>
