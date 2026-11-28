@@ -30,7 +30,7 @@
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { revealItemInDir } from '@tauri-apps/plugin-opener';
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
 
   import {
     cancelVideoExport,
@@ -59,6 +59,7 @@
   import { formatBytes, preflightSummary } from '../lib/videoExportEstimate';
   import { summarizeWarnings, warningLocation } from '../lib/videoExportWarnings';
   import { routeChainText, stopReasonLabel } from '../lib/videoRoute';
+  import type { VideoExportPreferences } from '../lib/settings';
   import { actions, appStore } from '../state/store.svelte';
   import { presetWidth, resolutionOptions } from '../lib/video-preset';
   import AppDialog from './AppDialog.svelte';
@@ -352,11 +353,9 @@
     };
   }
 
-  /* 参数改动写回用户设置; 下次打开/重启后恢复。两个细节:
-     ① 输入框每敲一个字符都写一次 localStorage 没有意义, 合并到 300ms 后;
-     ② 落盘前先夹值 —— 草稿里可能是空串或越界数字, 存原样会让下次打开时恢复出非法值。 */
-  $effect(() => {
-    const preferences = {
+  /** 当前对话框里的导出参数快照；设置落盘与预检/导出共用这一份口径。 */
+  function currentPreferences(): VideoExportPreferences {
+    return {
       resolution,
       fps: String(Math.round(clampNumber(fpsText, 30, 1, 120))),
       bitrate,
@@ -375,12 +374,34 @@
       lockStartScene,
       outputDirectory: outputDirectory.trim(),
     };
-    const id = setTimeout(() => {
-      // 用 untrack 避免 updateSettings 读取 appStore 又把 effect 注册成依赖。
-      untrack(() => actions.updateSettings({ videoExport: preferences }));
-    }, 300);
+  }
+
+  /**
+   * 待落盘的导出参数。
+   *
+   * 输入框每敲一个字符都写 localStorage 没有意义, 所以 effect 里合并到 300ms 后;
+   * 但对话框关闭/页面卸载会清掉这个定时器, 最后一次修改可能永远写不进去。因此额外
+   * 保留最新快照, 在关闭与 `pagehide` 时立即补写。
+   */
+  let pendingPreferences: VideoExportPreferences | null = null;
+
+  function flushPreferences(): void {
+    const preferences = pendingPreferences;
+    if (!preferences) return;
+    pendingPreferences = null;
+    // 用 untrack 避免 updateSettings 读取 appStore 又把 effect 注册成依赖。
+    untrack(() => actions.updateSettings({ videoExport: preferences }));
+  }
+
+  /* 参数改动写回用户设置; 下次打开/重启后恢复。落盘前先夹值 —— 草稿里可能是空串或
+     越界数字, 存原样会让下次打开时恢复出非法值。 */
+  $effect(() => {
+    pendingPreferences = currentPreferences();
+    const id = setTimeout(flushPreferences, 300);
     return () => clearTimeout(id);
   });
+
+  onDestroy(flushPreferences);
 
   /* 预检: 参数/路线变化后合并 500ms 再编译一次计划。计划编译是毫秒级, 但输入过程中
      每次按键都跑一遍没有必要, 而且会把警告区刷得一闪一闪。 */
@@ -416,6 +437,8 @@
   onMount(() => {
     const unlisteners: UnlistenFn[] = [];
     let disposed = false;
+    // 应用窗口关闭时 Svelte 的 onDestroy 不一定来得及跑; pagehide 是最后一道兜底。
+    window.addEventListener('pagehide', flushPreferences);
     /** 组件在 `listen()` 返回前卸载时立即退订，避免监听器泄漏到全局事件总线。 */
     const keep = async (pending: Promise<UnlistenFn>): Promise<void> => {
       try {
@@ -473,6 +496,7 @@
     void refreshLogPath();
     return () => {
       disposed = true;
+      window.removeEventListener('pagehide', flushPreferences);
       for (const unlisten of unlisteners) unlisten();
     };
   });
