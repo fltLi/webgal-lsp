@@ -6,7 +6,7 @@
 //! 变量、运行时输入与循环直接报错，不做“猜一个值”的降级。
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use expression::{EmptyEvaluationContext, Expression};
 use webgal_language_core::{
@@ -34,7 +34,7 @@ use crate::{
     script::{
         animation::{AnimationFrame, AnimationLibrary},
         decision::ChoicePolicy,
-        live2d::is_moc3,
+        live2d::{is_moc3, missing_expressions, missing_motions},
         timing::Timing,
     },
     util::{looks_like_audio, path_string},
@@ -123,11 +123,13 @@ pub fn compile_with(
     };
     let mut compiler = Compiler::new(project, config, policy, scene.clone());
     if let Some(label) = start.label.as_deref() {
-        let line = compiler
-            .labels
-            .get(&scene)
-            .and_then(|labels| labels.get(label))
-            .copied()
+        let entry = project
+            .scene(&scene)
+            .ok_or_else(|| Error::Unsupported(format!("场景不存在: {scene}")))?;
+        let line = entry
+            .sentence_list()?
+            .iter()
+            .position(|info| matches!(&info.sentence, Sentence::Label(sentence) if sentence.label == label))
             .ok_or_else(|| Error::Unsupported(format!("起始标签不存在: {label} ({scene})")))?;
         compiler.line = line;
     }
@@ -147,6 +149,38 @@ fn start_scene(project: &Project) -> Result<String> {
         })
 }
 
+/// 资源路径解析 memo。
+///
+/// `Project::asset_path` 每次都会 normalize 并做多次 `is_file()`; 同一张背景在
+/// 30 000 条 `changeBg` 里被反复引用时, 磁盘 stat 是 `build_plan` 的主要开销。
+/// 这里按 `(资源目录, 脚本里的原始值)` 缓存解析结果, **找不到也缓存 `None`**,
+/// 避免同一个不存在的资源被反复 stat。
+///
+/// 解析结果在单次导出内视为不变: 当前语义本来就是"编译开始时一次决定",
+/// 导出期间文件被外部改名不会重新解析。
+#[derive(Debug, Default)]
+struct AssetPathMemo {
+    resolved: HashMap<(String, String), Option<PathBuf>>,
+}
+
+impl AssetPathMemo {
+    /// 命中缓存直接返回; 未命中才调用 `resolve` 并写回结果。
+    fn get_or_resolve(
+        &mut self,
+        kind_dir: &str,
+        raw: &str,
+        resolve: impl FnOnce() -> Option<PathBuf>,
+    ) -> Option<PathBuf> {
+        let key = (kind_dir.to_owned(), raw.to_owned());
+        if let Some(cached) = self.resolved.get(&key) {
+            return cached.clone();
+        }
+        let resolved = resolve();
+        self.resolved.insert(key, resolved.clone());
+        resolved
+    }
+}
+
 struct Compiler<'a> {
     project: &'a Project,
     config: &'a ExportConfig,
@@ -159,13 +193,17 @@ struct Compiler<'a> {
     figures: BTreeMap<String, FigureState>,
     /// `game/animation` 里的自定义动画。
     animations: AnimationLibrary,
+    /// 资源路径解析缓存; 避免同一资源被反复 stat。
+    asset_paths: AssetPathMemo,
+    /// 已经预检过 motion 完整性的 Live2D 模型 (资源相对路径)。
+    /// 同一模型在一个脚本里被引用多次时只报一条缺失警告。
+    live2d_checked: HashSet<String>,
     /// `setTransition` 登记的进出场动画, 由下一次换图/换立绘消费 (一次性)。
     transitions: HashMap<String, TransitionNames>,
     mini_avatar: Option<String>,
     scene: String,
     line: usize,
     stack: Vec<Frame>,
-    labels: HashMap<String, HashMap<String, usize>>,
     visited: HashSet<(String, usize, usize)>,
     time_us: u64,
     /// 非 keep 演出结束前, 自动播放不会推进到下一句。按**目标**记下最晚的阻塞结束点
@@ -220,12 +258,13 @@ impl<'a> Compiler<'a> {
             stage_transform: Transform::default(),
             figures: BTreeMap::new(),
             animations: AnimationLibrary::load(project),
+            asset_paths: AssetPathMemo::default(),
+            live2d_checked: HashSet::new(),
             transitions: HashMap::new(),
             mini_avatar: None,
             scene: start,
             line: 0,
             stack: Vec::new(),
-            labels: collect_labels(project),
             visited: HashSet::new(),
             time_us: 0,
             blocked_until: HashMap::new(),
@@ -305,7 +344,8 @@ impl<'a> Compiler<'a> {
                 .project
                 .scene(&self.scene)
                 .ok_or_else(|| Error::Unsupported(format!("场景不存在: {}", self.scene)))?;
-            let sentence_count = scene.scene.sentences().len();
+            let sentences = scene.sentence_list()?;
+            let sentence_count = sentences.len();
             if self.line >= sentence_count {
                 let Some(frame) = self.stack.pop() else {
                     break;
@@ -315,7 +355,7 @@ impl<'a> Compiler<'a> {
                 continue;
             }
 
-            let sentence = scene.scene.sentences()[self.line].sentence.clone();
+            let sentence = sentences[self.line].sentence.clone();
             let line = self.line + 1;
             let key = (self.scene.clone(), self.line, self.stack.len());
             if !self.visited.insert(key) {
@@ -481,6 +521,7 @@ impl<'a> Compiler<'a> {
     }
 
     fn finish(mut self) -> Plan {
+        self.sort_time_keyed_lists();
         self.plan.meta.format_version = FORMAT_VERSION;
         self.plan.meta.duration_us =
             (self.time_us + Timing::ms(self.config.timing.end_tail_ms)).min(MAX_DURATION_US);
@@ -494,6 +535,48 @@ impl<'a> Compiler<'a> {
         self.plan
     }
 
+    /// 把所有“按时间查询的键列表”排成单调不减。
+    ///
+    /// 渲染器用 `std::upper_bound` 查键（`key_index_at`，Live2D 姿态同理），只有
+    /// 有序序列才正确；而 `-next` 链不推进时钟，动画帧与随后同刻的
+    /// `changeBg` / `setTransform` 会按“先动画、后换图”的顺序写进计划，形成非单调序列。
+    ///
+    /// **必须用稳定排序**：同刻键的插入顺序就是脚本执行顺序，后写入的键应当覆盖先写入的键
+    /// （渲染器取最后一个 `t_us <= t` 的键）。`sort_unstable` 会打乱这个语义。
+    ///
+    /// 以下列表**不排序**：
+    /// - `figures` 外层是图层顺序（`sorted_tracks_` 依赖 z-index 与创建顺序），不是时间键；
+    /// - `choices` 是决策节点序列，顺序就是脚本顺序（`choose` 本身推进时钟，没有 `-next` 链），
+    ///   且渲染器只是逐段判断时间区间，不做 `upper_bound` 查询；
+    /// - `choices[].options` 是分支列表，顺序就是菜单项顺序；
+    /// - `texts[].lines` / `intros[].lines` 是文本序列，不是时间键。
+    fn sort_time_keyed_lists(&mut self) {
+        // 背景 / 舞台 / 电影模式：`background_at`、`stage_alpha_at`、`film_enabled_at`
+        // 都用 upper_bound 查最后一个 `t_us <= t` 的键。
+        sort_time_keys(&mut self.plan.background, |key| key.t_us);
+        sort_time_keys(&mut self.plan.stage, |key| key.t_us);
+        sort_time_keys(&mut self.plan.film, |key| key.t_us);
+
+        // 立绘：外层是图层顺序，不能动；每条轨道的变换关键帧与 Live2D 姿态按时间查询。
+        for track in &mut self.plan.figures {
+            sort_time_keys(&mut track.keys, |key| key.t_us);
+            sort_time_keys(&mut track.poses, |pose| pose.t_us);
+        }
+
+        // 对话 / Intro：渲染器按 `start_us` 找当前段。同刻多段时保留插入顺序，
+        // 让先出现的段落优先（文本取第一个命中的段）。
+        sort_time_keys(&mut self.plan.texts, |segment| segment.start_us);
+        sort_time_keys(&mut self.plan.intros, |segment| segment.start_us);
+
+        // 影片 / 音频：视频按 `start_us` 找当前片段；混音器顺序累加事件，
+        // 稳定排序保证同刻事件的叠放顺序仍是脚本顺序。
+        sort_time_keys(&mut self.plan.videos, |segment| segment.start_us);
+        sort_time_keys(&mut self.plan.audio, |event| event.start_us);
+
+        // 屏幕特效按 `start_us` 判断是否活跃；同刻多个特效的绘制顺序保持脚本顺序。
+        sort_time_keys(&mut self.plan.particles, |segment| segment.start_us);
+    }
+
     fn say(&mut self, sentence: &SaySentence) -> Result<()> {
         let raw_text = sentence.content.join("|");
         let lines = raw_text
@@ -502,7 +585,7 @@ impl<'a> Compiler<'a> {
                 chars: line
                     .chars()
                     .map(|character| TextChar {
-                        text: character.to_string(),
+                        text: character,
                         style: None,
                         ruby: None,
                     })
@@ -685,13 +768,43 @@ impl<'a> Compiler<'a> {
             let (kind, path) = FigureKind::from_path(value);
             if kind == FigureKind::Live2d {
                 let resolved = self
-                    .project
-                    .asset_path("figure", path)
+                    .resolve_asset("figure", path)
                     .ok_or_else(|| Error::Unsupported(format!("Live2D 模型不存在: {value}")))?;
                 if !is_moc3(&resolved) {
                     return Err(Error::Unsupported(format!(
                         "不支持 Cubism 2 模型 (只有 .moc): {value}; 请使用 moc3"
                     )));
+                }
+                // 缺 motion / 表情文件时渲染器会跳过该素材继续导出 (见
+                // `native/.../live2d/model.cpp`), 但用户需要知道脚本里点到它不会生效。
+                const MOTION_WARNING: &str = "WG_LIVE2D_MOTION";
+                const EXPRESSION_WARNING: &str = "WG_LIVE2D_EXPRESSION";
+                let relative = resolved
+                    .strip_prefix(self.project.game_dir())
+                    .unwrap_or(&resolved)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                // 同一模型被多次 `changeFigure` 引用时只报一条; 记"已检查"而不是
+                // "有缺失", 否则完整模型每次引用都会重新读一遍 model3.json。
+                if self.live2d_checked.insert(relative.clone()) {
+                    let missing = missing_motions(&resolved);
+                    if !missing.is_empty() {
+                        let message = format!(
+                            "Live2D 模型缺少 {} 个 motion 文件, 导出时跳过这些 motion: {relative}: {}",
+                            missing.len(),
+                            describe_missing(&missing)
+                        );
+                        self.warn(MOTION_WARNING, &message, line);
+                    }
+                    let missing = missing_expressions(&resolved);
+                    if !missing.is_empty() {
+                        let message = format!(
+                            "Live2D 模型缺少 {} 个表情文件, 导出时跳过这些表情: {relative}: {}",
+                            missing.len(),
+                            describe_missing(&missing)
+                        );
+                        self.warn(EXPRESSION_WARNING, &message, line);
+                    }
                 }
                 is_live2d = true;
             } else if kind != FigureKind::Image {
@@ -1588,8 +1701,7 @@ impl<'a> Compiler<'a> {
 
     fn play_video(&mut self, sentence: &PlayVideoSentence) -> Result<()> {
         let absolute = self
-            .project
-            .asset_path("video", &sentence.video)
+            .resolve_asset("video", &sentence.video)
             .ok_or_else(|| Error::Unsupported(format!("视频不存在: {}", sentence.video)))?;
         let duration_us = probe_video_duration(&absolute).map_err(|error| {
             Error::Unsupported(format!("无法探测视频时长: {} ({error})", sentence.video))
@@ -1767,17 +1879,18 @@ impl<'a> Compiler<'a> {
     }
 
     fn jump_label(&mut self, label: &str) -> Result<()> {
-        let Some(line) = self
-            .labels
-            .get(&self.scene)
-            .and_then(|labels| labels.get(label))
-        else {
-            return Err(Error::Unsupported(format!(
-                "标签不存在: {label} ({})",
-                self.scene
-            )));
-        };
-        self.line = *line;
+        let project = self.project;
+        let entry = project
+            .scene(&self.scene)
+            .ok_or_else(|| Error::Unsupported(format!("场景不存在: {}", self.scene)))?;
+        let line = entry
+            .sentence_list()?
+            .iter()
+            .position(|info| matches!(&info.sentence, Sentence::Label(sentence) if sentence.label == label))
+            .ok_or_else(|| {
+                Error::Unsupported(format!("标签不存在: {label} ({})", self.scene))
+            })?;
+        self.line = line;
         Ok(())
     }
 
@@ -1793,8 +1906,7 @@ impl<'a> Compiler<'a> {
             return Ok((path, duration));
         }
         let absolute = self
-            .project
-            .asset_path("vocal", raw)
+            .resolve_asset("vocal", raw)
             .ok_or_else(|| Error::Unsupported(format!("资源不存在: {raw} (vocal)")))?;
         let duration = probe_audio_duration(&absolute)
             .map_err(|error| Error::Unsupported(format!("无法探测语音时长: {raw} ({error})")))?;
@@ -1804,10 +1916,17 @@ impl<'a> Compiler<'a> {
         Ok((path, duration))
     }
 
+    /// 解析资源路径; 同一 `(kind_dir, raw)` 只 stat 一次。
+    fn resolve_asset(&mut self, kind_dir: &str, raw: &str) -> Option<PathBuf> {
+        // 先把 `&'a Project` 复制出来, 避免同时借用 `self.project` 与 `self.asset_paths`。
+        let project = self.project;
+        self.asset_paths
+            .get_or_resolve(kind_dir, raw, || project.asset_path(kind_dir, raw))
+    }
+
     fn add_asset(&mut self, kind_dir: &str, raw: &str, kind: AssetKind) -> Result<String> {
         let path = self
-            .project
-            .asset_path(kind_dir, raw)
+            .resolve_asset(kind_dir, raw)
             .ok_or_else(|| Error::Unsupported(format!("资源不存在: {raw} ({kind_dir})")))?;
         let relative = path
             .strip_prefix(self.project.game_dir())
@@ -1837,6 +1956,31 @@ impl<'a> Compiler<'a> {
     }
 }
 
+/// 把缺失素材清单压成一行提示：真实工程可能缺几百个文件，整份清单塞进
+/// 一条 warning 会让 UI 无法阅读。
+fn describe_missing(missing: &[String]) -> String {
+    const SHOWN: usize = 5;
+    let shown = missing
+        .iter()
+        .take(SHOWN)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if missing.len() > SHOWN {
+        format!("{shown} 等")
+    } else {
+        shown
+    }
+}
+
+/// 按时间键稳定排序，并在 debug 构建下自检单调不减。
+///
+/// `sort_by_key` 是稳定排序；这里刻意不用 `sort_unstable_by_key`。
+fn sort_time_keys<T>(keys: &mut [T], t_us: impl Fn(&T) -> u64) {
+    keys.sort_by_key(&t_us);
+    debug_assert!(keys.is_sorted_by_key(t_us), "时间键排序后仍然非单调");
+}
+
 /// 视频时长由 C++ 渲染器的 Media Foundation 实现；计划编译阶段只消费结果。
 fn probe_video_duration(path: &Path) -> std::result::Result<u64, String> {
     #[cfg(windows)]
@@ -1863,21 +2007,6 @@ fn probe_audio_duration(path: &Path) -> std::result::Result<u64, String> {
         let _ = path;
         Ok(0)
     }
-}
-
-fn collect_labels(project: &Project) -> HashMap<String, HashMap<String, usize>> {
-    let mut labels = HashMap::new();
-    for (name, entry) in project.scenes() {
-        let mut scene_labels = HashMap::new();
-        // `Compiler::line` 是 0 起始下标，而 `sentences()` 给的是 1 起始行号。
-        for (line, info) in entry.sentences() {
-            if let Sentence::Label(sentence) = &info.sentence {
-                scene_labels.insert(sentence.label.clone(), line - 1);
-            }
-        }
-        labels.insert(name.to_owned(), scene_labels);
-    }
-    labels
 }
 
 /// 把 `-blink` 的部分字段覆盖到当前参数上; 未写的字段沿用旧值。
@@ -2026,4 +2155,77 @@ fn rgba(value: Option<webgal_language_core::element::Color>, default: [f32; 4]) 
             value.alpha,
         ]
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    /// 同一 `(kind, raw)` 只解析一次。
+    #[test]
+    fn asset_path_memo_reuses_the_same_key() {
+        let mut memo = AssetPathMemo::default();
+        let calls = Cell::new(0);
+        let resolve = || {
+            calls.set(calls.get() + 1);
+            Some(PathBuf::from("background/bg.png"))
+        };
+        assert_eq!(
+            memo.get_or_resolve("background", "bg.png", resolve),
+            Some(PathBuf::from("background/bg.png"))
+        );
+        assert_eq!(
+            memo.get_or_resolve("background", "bg.png", resolve),
+            Some(PathBuf::from("background/bg.png"))
+        );
+        assert_eq!(calls.get(), 1, "同一个键第二次应当命中缓存");
+    }
+
+    /// 不同的资源目录或原始值各自解析一次。
+    #[test]
+    fn asset_path_memo_separates_different_keys() {
+        let mut memo = AssetPathMemo::default();
+        let calls = Cell::new(0);
+        let resolve = || {
+            calls.set(calls.get() + 1);
+            Some(PathBuf::from("resolved.png"))
+        };
+        memo.get_or_resolve("background", "bg.png", resolve);
+        memo.get_or_resolve("figure", "bg.png", resolve);
+        memo.get_or_resolve("background", "bg2.png", resolve);
+        assert_eq!(calls.get(), 3, "三个不同的键都应各解析一次");
+    }
+
+    /// 找不到的资源也要缓存, 避免反复 stat。
+    #[test]
+    fn asset_path_memo_caches_missing_assets() {
+        let mut memo = AssetPathMemo::default();
+        let calls = Cell::new(0);
+        let resolve = || {
+            calls.set(calls.get() + 1);
+            None
+        };
+        assert_eq!(
+            memo.get_or_resolve("background", "missing.png", resolve),
+            None
+        );
+        assert_eq!(
+            memo.get_or_resolve("background", "missing.png", resolve),
+            None
+        );
+        assert_eq!(calls.get(), 1, "None 结果也必须缓存");
+    }
+
+    /// 缺素材清单只列前几个: 真实精简工程可能缺几百个文件。
+    #[test]
+    fn describe_missing_truncates_long_lists() {
+        let missing: Vec<String> = (0..9).map(|index| format!("exp{index}.json")).collect();
+        let description = describe_missing(&missing);
+        assert!(description.contains("exp0.json"), "{description}");
+        assert!(description.contains("exp4.json"), "{description}");
+        assert!(!description.contains("exp5.json"), "{description}");
+        assert!(description.ends_with("等"), "{description}");
+        assert_eq!(describe_missing(&missing[..2]), "exp0.json, exp1.json");
+    }
 }

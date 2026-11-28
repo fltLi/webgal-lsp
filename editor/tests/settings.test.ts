@@ -101,6 +101,9 @@ describe('normalizeSettings', () => {
         enableFilters: false,
         includeStage: false,
         includeUi: true,
+        fxaa: 'msaa4',
+        lockStartScene: false,
+        outputDirectory: 'D:/exports',
       },
     });
     expect(settings.videoExport.resolution).toBe('480');
@@ -108,6 +111,10 @@ describe('normalizeSettings', () => {
     expect(settings.videoExport.bgmVolume).toBe('80');
     expect(settings.videoExport.vocalVolume).toBe('40');
     expect(settings.videoExport.includeStage).toBe(false);
+    // 抗锯齿、起始场景锁定与导出目录也要能存住。
+    expect(settings.videoExport.fxaa).toBe('msaa4');
+    expect(settings.videoExport.lockStartScene).toBe(false);
+    expect(settings.videoExport.outputDirectory).toBe('D:/exports');
     // 非法值回落到默认值, 不把损坏数据带进对话框
     const broken = normalizeSettings({
       videoExport: {
@@ -116,6 +123,9 @@ describe('normalizeSettings', () => {
         figureSide: 'yolo',
         bgmVolume: '101',
         vocalVolume: '-1',
+        fxaa: 'mlaa',
+        lockStartScene: 'yes',
+        outputDirectory: 42,
       } as never,
     });
     expect(broken.videoExport.resolution).toBe(defaultSettings.videoExport.resolution);
@@ -123,5 +133,8 @@ describe('normalizeSettings', () => {
     expect(broken.videoExport.figureSide).toBe(defaultSettings.videoExport.figureSide);
     expect(broken.videoExport.bgmVolume).toBe(defaultSettings.videoExport.bgmVolume);
     expect(broken.videoExport.vocalVolume).toBe(defaultSettings.videoExport.vocalVolume);
+    expect(broken.videoExport.fxaa).toBe(defaultSettings.videoExport.fxaa);
+    expect(broken.videoExport.lockStartScene).toBe(defaultSettings.videoExport.lockStartScene);
+    expect(broken.videoExport.outputDirectory).toBe(defaultSettings.videoExport.outputDirectory);
   });
 });

@@ -2,8 +2,10 @@
 
 #include "media/audio.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -100,6 +102,190 @@ TEST_CASE("render_audio writes a wav header that reads back") {
     REQUIRE(clip.sample_rate == 48'000);
     REQUIRE(clip.channels == 2);
     REQUIRE(clip.frames == 24'000);
+
+    std::error_code code;
+    std::filesystem::remove(output, code);
+    std::filesystem::remove(source, code);
+}
+
+namespace {
+
+/// 8 kHz 单声道、16-bit 的斜坡 WAV：第 n 帧 = n * step。
+std::filesystem::path write_ramp_wav(std::uint32_t seconds, std::int16_t step) {
+    constexpr std::uint32_t sample_rate = 8'000;
+    constexpr std::uint16_t channels = 1;
+    constexpr std::uint16_t bits = 16;
+    const auto frames = sample_rate * seconds;
+    const auto data_bytes = frames * channels * static_cast<std::uint32_t>(bits / 8);
+    const auto path = std::filesystem::temp_directory_path() / "webgal-audio-stream-test.wav";
+
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output.write("RIFF", 4);
+    write_u32(output, 36 + data_bytes);
+    output.write("WAVEfmt ", 8);
+    write_u32(output, 16);
+    write_u16(output, 1);
+    write_u16(output, channels);
+    write_u32(output, sample_rate);
+    write_u32(output, sample_rate * channels * static_cast<std::uint32_t>(bits / 8));
+    write_u16(output, static_cast<std::uint16_t>(channels * (bits / 8)));
+    write_u16(output, bits);
+    output.write("data", 4);
+    write_u32(output, data_bytes);
+    for (std::uint32_t frame = 0; frame < frames; ++frame) {
+        const auto value = static_cast<std::uint16_t>(static_cast<std::int32_t>(frame) * step);
+        write_u16(output, value);
+    }
+    output.close();
+    return path;
+}
+
+webgal::job::Plan make_loop_plan(const std::filesystem::path& source, std::uint64_t duration_us,
+                                 bool loop) {
+    webgal::job::Plan plan;
+    plan.duration_us = duration_us;
+    webgal::job::AudioEvent event;
+    event.path = webgal::to_utf8(source);
+    event.kind = webgal::job::AudioKind::Bgm;
+    event.volume = 1.0F;
+    event.loop = loop;
+    plan.audio.push_back(event);
+    return plan;
+}
+
+} // namespace
+
+TEST_CASE("streaming mixer is independent of the chunk size") {
+    // 同一段音频分成 1 块与 24 块混音, 结果必须逐采样一致: 窗口/追加解码/seek
+    // 的边界错误都会在这里暴露。
+    const auto source = write_ramp_wav(1, 5);
+    const auto plan = make_loop_plan(source, 500'000, false);
+    webgal::run::Context context;
+    std::string error;
+
+    webgal::media::AudioMixer single(plan, context);
+    REQUIRE(single.prepare(error));
+    std::vector<float> one;
+    REQUIRE(single.mix(0, 24'000, one, error));
+
+    webgal::media::AudioMixer chunked(plan, context);
+    REQUIRE(chunked.prepare(error));
+    std::vector<float> many(24'000 * 2);
+    for (std::uint32_t start = 0; start < 24'000; start += 1'000) {
+        std::vector<float> piece;
+        REQUIRE(chunked.mix(start, 1'000, piece, error));
+        std::copy(piece.begin(), piece.end(), many.begin() + start * 2);
+    }
+
+    REQUIRE(one.size() == many.size());
+    for (std::size_t index = 0; index < one.size(); ++index) {
+        REQUIRE(one[index] == Catch::Approx(many[index]).margin(1e-6F));
+    }
+
+    std::error_code code;
+    std::filesystem::remove(source, code);
+}
+
+TEST_CASE("streaming mixer wraps the loop at the decoded length") {
+    // 1 s 素材循环播放 2 s: 后半段必须与前半段逐采样相同。
+    const auto source = write_ramp_wav(1, 5);
+    const auto plan = make_loop_plan(source, 2'000'000, true);
+    webgal::run::Context context;
+    std::string error;
+
+    webgal::media::AudioMixer mixer(plan, context);
+    REQUIRE(mixer.prepare(error));
+    std::vector<float> output;
+    REQUIRE(mixer.mix(0, 96'000, output, error));
+    constexpr std::size_t period = 48'000;
+    for (std::size_t frame = 0; frame < period; ++frame) {
+        REQUIRE(output[frame * 2] == Catch::Approx(output[(frame + period) * 2]).margin(1e-6F));
+        REQUIRE(output[frame * 2 + 1] ==
+                Catch::Approx(output[(frame + period) * 2 + 1]).margin(1e-6F));
+    }
+
+    std::error_code code;
+    std::filesystem::remove(source, code);
+}
+
+TEST_CASE("mixer rejects out-of-order chunks") {
+    const auto source = write_ramp_wav(1, 5);
+    const auto plan = make_loop_plan(source, 500'000, false);
+    webgal::run::Context context;
+    std::string error;
+
+    webgal::media::AudioMixer mixer(plan, context);
+    REQUIRE(mixer.prepare(error));
+    std::vector<float> output;
+    REQUIRE(mixer.mix(0, 1'000, output, error));
+    REQUIRE_FALSE(mixer.mix(0, 1'000, output, error));
+    REQUIRE(error.find("顺序") != std::string::npos);
+
+    std::error_code code;
+    std::filesystem::remove(source, code);
+}
+
+TEST_CASE("prepare reports missing audio files") {
+    webgal::job::Plan plan;
+    plan.duration_us = 500'000;
+    webgal::job::AudioEvent event;
+    event.path = "does-not-exist.wav";
+    plan.audio.push_back(event);
+    webgal::run::Context context;
+
+    webgal::media::AudioMixer mixer(plan, context);
+    std::string error;
+    REQUIRE_FALSE(mixer.prepare(error));
+    REQUIRE_FALSE(error.empty());
+}
+
+namespace {
+
+/// 48 kHz stereo 16-bit 正弦 WAV；ffmpeg 回退测试用的素材同款。
+std::filesystem::path write_stereo_tone(std::uint32_t frames) {
+    constexpr std::uint32_t sample_rate = 48'000;
+    constexpr std::uint16_t channels = 2;
+    const auto data_bytes = frames * channels * 2;
+    const auto path = std::filesystem::temp_directory_path() / "webgal-audio-stereo-test.wav";
+
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output.write("RIFF", 4);
+    write_u32(output, 36 + data_bytes);
+    output.write("WAVEfmt ", 8);
+    write_u32(output, 16);
+    write_u16(output, 1);
+    write_u16(output, channels);
+    write_u32(output, sample_rate);
+    write_u32(output, sample_rate * channels * 2);
+    write_u16(output, channels * 2);
+    write_u16(output, 16);
+    output.write("data", 4);
+    write_u32(output, data_bytes);
+    for (std::uint32_t frame = 0; frame < frames; ++frame) {
+        const float phase = static_cast<float>(frame) / sample_rate * 440.0F * 2.0F * 3.14159265F;
+        const auto sample = static_cast<std::int16_t>(std::sin(phase) * 12000.0F);
+        for (std::uint16_t channel = 0; channel < channels; ++channel) {
+            write_u16(output, static_cast<std::uint16_t>(sample));
+        }
+    }
+    output.close();
+    return path;
+}
+
+} // namespace
+
+TEST_CASE("render_audio accepts 48k stereo sources") {
+    const auto source = write_stereo_tone(19'200);
+    const auto output = std::filesystem::temp_directory_path() / "webgal-audio-stereo-out.wav";
+    const auto plan = make_loop_plan(source, 400'000, false);
+    webgal::run::Context context;
+    std::string error;
+
+    REQUIRE(webgal::media::render_audio(plan, output, context, error));
+
+    std::uint64_t duration_us = 0;
+    REQUIRE(webgal::media::probe_audio_duration(output, duration_us, error));
+    REQUIRE(duration_us == 400'000);
 
     std::error_code code;
     std::filesystem::remove(output, code);

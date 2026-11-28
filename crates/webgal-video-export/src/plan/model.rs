@@ -276,7 +276,8 @@ pub struct TextLine {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextChar {
-    pub text: String,
+    /// 单个字符（不再为每个字分配一个 `String`）。
+    pub text: char,
     pub style: Option<String>,
     pub ruby: Option<String>,
 }

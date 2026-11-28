@@ -57,6 +57,14 @@ jobs:
         with:
           bun-version: '1.4.2'
 
+      # bun 的包缓存跨 job/跨运行复用: 命中后 `bun install` 只做链接, 不再下载 tarball。
+      - name: Cache bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('editor/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
       - name: Install dependencies
         working-directory: editor
         run: bun install --frozen-lockfile
@@ -130,6 +138,13 @@ jobs:
 
       # windows-latest 镜像不再预装 Vulkan SDK；缺失时由 action 用 Chocolatey 安装
       # 并导出 VULKAN_SDK / PATH（CMake 需要 vulkan-1.lib 与 glslc）。
+      # 安装包约 300 MB，缓存按 action 定义文件的哈希失效（改安装逻辑就会换 key）。
+      - name: Cache Vulkan SDK
+        uses: actions/cache@v4
+        with:
+          path: C:\VulkanSDK
+          key: vulkan-sdk-${{ runner.os }}-${{ hashFiles('.github/actions/setup-vulkan/action.yml') }}
+
       - uses: ./.github/actions/setup-vulkan
 
       # vcpkg.json 带 builtin-baseline; action 负责在镜像的 vcpkg 里解析/拉取它,
@@ -204,6 +219,17 @@ jobs:
       - name: Test
         run: ctest --preset windows-msvc-ci
 
+      # CMake/编译失败时的现场只在 build/ 里的日志中, 不传上来就只能看几百行终端输出。
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-export-cpp-logs
+          path: |
+            build/**/*.log
+            build/**/CMakeCache.txt
+          if-no-files-found: ignore
+
   # Rust 侧真正链接 C++ 渲染器: build.rs 找 CMake/vcpkg/Vulkan SDK, 静态链接,
   # 并给最终二进制加 vulkan-1.dll 的延迟加载声明。C++ job 只编 C++ (不链 Rust),
   # Linux 的 editor-native 走 stub, 两条都覆盖不到这里。
@@ -220,19 +246,28 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # 链接需要 vulkan-1.lib；镜像不再预装时由 action 安装。
+      # 链接需要 vulkan-1.lib；镜像不再预装时由 action 安装；安装包约 300 MB, 用缓存跳过。
+      - name: Cache Vulkan SDK
+        uses: actions/cache@v4
+        with:
+          path: C:\VulkanSDK
+          key: vulkan-sdk-${{ runner.os }}-${{ hashFiles('.github/actions/setup-vulkan/action.yml') }}
+
       - uses: ./.github/actions/setup-vulkan
 
       - uses: ./.github/actions/setup-vcpkg
         id: vcpkg
 
+      # 与 video-export-cpp 共用同一个 key 前缀: 两个 job 的 vcpkg 依赖完全一致,
+      # 之前分成 vcpkg-/vcpkg-rust- 两份, 等于每次冷启动编译两遍。
       - name: Cache vcpkg
         uses: actions/cache@v4
         with:
           path: build/vcpkg_installed
-          key: vcpkg-rust-${{ runner.os }}-${{ steps.vcpkg.outputs.baseline }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ runner.os }}-${{ steps.vcpkg.outputs.baseline }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
-            vcpkg-rust-${{ runner.os }}-${{ steps.vcpkg.outputs.baseline }}-
+            vcpkg-${{ runner.os }}-${{ steps.vcpkg.outputs.baseline }}-
+            vcpkg-${{ runner.os }}-
 
       # webgal-ink 的 build.rs 需要前端产物; 占位文件即可, 不跑 bun。
       - name: Create placeholder frontend dist
@@ -250,6 +285,17 @@ jobs:
       # 只有真正链接出 webgal-ink.exe 才能验证 src-tauri/build.rs 的延迟加载声明。
       - name: Build editor backend
         run: cargo build -p webgal-ink
+
+      # build.rs 里 CMake/vcpkg/Vulkan 的报错都在 cargo 的 build script 输出里。
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-export-rust-logs
+          path: |
+            target/debug/build/webgal-video-render-sys-*/output
+            target/debug/build/webgal-video-render-sys-*/stderr
+          if-no-files-found: ignore
 
   # Playground 是唯一需要 wasm 的 TS 模块, 所以单独一个 job, 不拖累其它检查
   playground:
@@ -273,6 +319,13 @@ jobs:
           targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@v2
+
+      - name: Cache bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-playground-${{ runner.os }}-${{ hashFiles('packages/webgal-parse-playground/bun.lock') }}
+          restore-keys: bun-playground-${{ runner.os }}-
 
       # 预编译二进制, 别再用 cargo install 现编一个 wasm-pack
       - uses: taiki-e/install-action@v2
@@ -315,6 +368,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          # 工具版本写在本文件下面的 pip install 行里, 所以用它做缓存 key。
+          cache-dependency-path: .github/workflows/ci.yml
 
       # 版本与本地保持一致; 升级时同时改这里和 AGENTS.md 的安装命令.
       - name: Install tools

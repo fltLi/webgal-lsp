@@ -992,6 +992,117 @@ TEST_CASE("ui text stays out of the antialiasing pass") {
     CHECK(count_differences(off.frame, smaa.frame, split, height) == 0);
 }
 
+TEST_CASE("film mode renders subtitles on the black band") {
+    // 电影模式的字幕用的是另一套字号。计划期只在 `plan.film` 里真有 enabled 关键帧时
+    // 才为它预烘字形 (见 prepare_text), 这条用例保证按需烘焙没有把字幕漏掉。
+    constexpr std::uint32_t width = 640;
+    constexpr std::uint32_t height = 360;
+    auto plan = make_plan(width, height);
+    plan.ui_enabled = true;
+    plan.assets["ui-bg"] = "background/ui-bg.png";
+    REQUIRE(
+        write_ui_scene_png(project_root() / "game" / "background" / "ui-bg.png", width, height));
+    add_background(plan, "ui-bg");
+    add_text(plan);
+    job::FilmKey film;
+    film.t_us = 0;
+    film.enabled = true;
+    plan.film.push_back(film);
+
+    const auto frame = render_one(plan, 500'000, 0);
+    if (frame.status == RenderStatus::NoGpu) {
+        SKIP("本机没有可用的 Vulkan 设备: " << frame.error);
+    }
+    if (frame.status == RenderStatus::Failed && frame.error.find("字体") != std::string::npos) {
+        SKIP("本机没有可用字体, 无法验证文字: " << frame.error);
+    }
+    REQUIRE(frame.status == RenderStatus::Ok);
+
+    // 底部 12% 是纯黑字幕条; 左端没有字, 必须仍是黑的。
+    const std::uint32_t band_top = height - height * 12 / 100;
+    require_pixel(frame.frame, 1, height - 2, Rgba{0, 0, 0, 255}, 4);
+    // 字幕本身是白字, 没有预烘字形的话这里只会剩一条空黑带。
+    std::size_t bright = 0;
+    for (std::uint32_t y = band_top; y < height; ++y) {
+        for (std::uint32_t x = 0; x < width; ++x) {
+            if (frame.frame.at(x, y)[0] > 180) {
+                ++bright;
+            }
+        }
+    }
+    INFO("字幕条里的高亮像素 " << bright);
+    CHECK(bright > 0);
+}
+
+TEST_CASE("renderer reuse keeps consecutive exports identical") {
+    // 渲染器在进程内跨导出复用 (设备/管线/字体/贴图缓存都留着), 同一份计划连续渲染
+    // 必须逐像素一致; 否则就是复用路径上留了没清干净的状态。
+    constexpr std::uint32_t width = 320;
+    constexpr std::uint32_t height = 180;
+    auto plan = make_plan(width, height);
+    add_background(plan);
+    add_figure(plan, job::Transform{});
+
+    const auto first = render_ready_frame(plan);
+    const auto second = render_ready_frame(plan);
+    CHECK(first.frame.bgra == second.frame.bgra);
+}
+
+TEST_CASE("renderer drops cached textures when the file changes") {
+    // 复用渲染器最容易踩的坑: 背景文件改了却还拿旧贴图出片。这里同一路径先后写红/蓝两张,
+    // 第二次导出必须看到新颜色 (按修改时间整批失效)。
+    constexpr std::uint32_t width = 320;
+    constexpr std::uint32_t height = 180;
+    auto plan = make_plan(width, height);
+    add_background(plan);
+
+    REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
+                            Rgba{220, 30, 30, 255}));
+    const auto red = render_one(plan, 0, 0);
+    if (red.status == RenderStatus::NoGpu) {
+        SKIP("本机没有可用的 Vulkan 设备: " << red.error);
+    }
+    REQUIRE(red.status == RenderStatus::Ok);
+    require_pixel(red.frame, width / 2, height / 2, Rgba{220, 30, 30, 255}, 4);
+
+    REQUIRE(write_solid_png(project_root() / "game" / "background" / "bg.png", 8, 8,
+                            Rgba{30, 30, 220, 255}));
+    const auto blue = render_one(plan, 0, 0);
+    REQUIRE(blue.status == RenderStatus::Ok);
+    require_pixel(blue.frame, width / 2, height / 2, Rgba{30, 30, 220, 255}, 4);
+}
+
+TEST_CASE("renderer reuse survives an aborted sequence") {
+    // 导出被取消/失败时, 循环里可能还留着一帧没读完; 复用同一个渲染器的下一次导出
+    // 必须先把 fence 收掉再动缓存, 而且画面要和一次干净的渲染完全一致。
+    constexpr std::uint32_t width = 320;
+    constexpr std::uint32_t height = 180;
+    auto plan = make_plan(width, height);
+    add_background(plan);
+    add_figure(plan, job::Transform{});
+
+    const auto baseline = render_ready_frame(plan);
+
+    webgal::run::Context context;
+    context.fxaa_mode = 1;
+    std::string abort_error;
+    std::size_t delivered = 0;
+    const bool completed = webgal::stage::render_sequence(
+        plan, 0, 1'000'000, 30, 1, context,
+        [&](std::uint64_t, std::uint64_t, std::uint64_t, const std::vector<std::uint8_t>&,
+            std::string&) {
+            // 第一帧就中止, 模拟"渲染到一半取消"。
+            ++delivered;
+            return false;
+        },
+        abort_error);
+    REQUIRE_FALSE(completed);
+    CHECK(delivered == 1);
+
+    const auto again = render_ready_frame(plan);
+    CHECK(again.frame.bgra == baseline.frame.bgra);
+}
+
 TEST_CASE("pixi parity scenes render") {
     // 这四个场景是"与 pixi 同帧对比"的固定素材: plain / brightness / blur / bloom。
     // 用例本身只做粗粒度断言 (调亮要更亮、模糊要改变边缘、泛光要有光晕);

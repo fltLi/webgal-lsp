@@ -15,6 +15,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# 本项目不用 C++20 modules。MSVC 的模块扫描（cl /scanDependencies）在非英文 VS 上会让
+# CMake 的 dyndep 解析不到头文件依赖（改头文件后不重编，表现为行为仍是旧的）。关掉后走
+# 经典的 /showIncludes + msvc_deps_prefix 路径，Ninja 能正常记录依赖。
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 include(warnings)

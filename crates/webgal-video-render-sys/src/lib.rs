@@ -28,7 +28,7 @@ pub struct WebgalPlan {
 ///
 /// 静态库是构建期链进来的, 正常构建不会错位; 这个校验挡的是"头文件更新了、
 /// CMake 产物还是旧的"(例如手动清过 `target/` 却复用了外部 build 目录)。
-pub const EXPECTED_ABI_VERSION: u32 = 1;
+pub const EXPECTED_ABI_VERSION: u32 = 2;
 
 /// Live2D 眨眼参数; 单位毫秒。
 #[repr(C)]
@@ -487,7 +487,7 @@ unsafe extern "C" {
         figure: *const c_char,
     ) -> c_int;
     fn webgal_plan_add_text_line(plan: *mut WebgalPlan) -> c_int;
-    fn webgal_plan_add_text_char(plan: *mut WebgalPlan, text: *const c_char) -> c_int;
+    fn webgal_plan_add_text_run(plan: *mut WebgalPlan, text: *const c_char) -> c_int;
     fn webgal_plan_add_choice(
         plan: *mut WebgalPlan,
         start_us: u64,
@@ -859,9 +859,13 @@ impl PlanBuilder {
     }
 
     /// 追加一个字符到最后一行的末尾。
-    pub fn add_text_char(&mut self, text: &str) -> Result<(), Error> {
+    /// 追加一整行文本（按 UTF-8 码点拆成字符）。
+    ///
+    /// 逐字符调用会为每个字一次 `CString` 分配 + 一次 FFI；剧本动辄几十万字，
+    /// 这里按行批量传，分配与调用都降到「每行一次」。
+    pub fn add_text_run(&mut self, text: &str) -> Result<(), Error> {
         let text = cstring(text)?;
-        check(unsafe { webgal_plan_add_text_char(self.raw, text.as_ptr()) })
+        check(unsafe { webgal_plan_add_text_run(self.raw, text.as_ptr()) })
     }
 
     /// 开始一段选项菜单。

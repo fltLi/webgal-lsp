@@ -35,10 +35,16 @@
   import {
     cancelVideoExport,
     exportVideo,
+    isVideoExportCancelled,
+    videoExportErrorText,
+    videoExportLogPath,
+    videoExportPreflight,
     videoExportStatus,
     videoProjectInfo,
     videoRoutePreview,
     type RouteNode,
+    type VideoExportOptions,
+    type VideoExportPreflight,
     type VideoExportProgress,
     type VideoExportPreview,
     type VideoExportStatus,
@@ -50,6 +56,7 @@
   import { fs } from '../lib/fs';
   import { browserRelativePath, joinPath } from '../lib/paths';
   import { numberedOutputName, outputNameForScene } from '../lib/video-output';
+  import { formatBytes, preflightSummary } from '../lib/videoExportEstimate';
   import { summarizeWarnings, warningLocation } from '../lib/videoExportWarnings';
   import { actions, appStore } from '../state/store.svelte';
   import { presetWidth, resolutionOptions } from '../lib/video-preset';
@@ -111,21 +118,29 @@
     callScene: '调用场景',
   };
 
+  /* 上次使用的参数从用户设置恢复; 没有记录时用默认值。 */
+  const stored = appStore.settings.videoExport;
+  /* 抗锯齿档位在后端是字符串, 前端只收这几种。 */
+  type FxaaMode = 'off' | 'standard' | 'fast' | 'ssaa2' | 'msaa4' | 'smaa';
+
   let scenes = $state<string[]>([]);
   let startScene = $state('start.txt');
   let defaultStartScene = $state('start.txt');
-  let lockStartScene = $state(true);
+  let lockStartScene = $state(stored.lockStartScene);
   let status = $state<VideoExportStatus | null>(null);
   let route = $state<RouteNode[]>([]);
+  /** 路线是否走到终点；没走完时导出会在 stopReason 处停下，点导出前就该告诉用户。 */
+  let routeComplete = $state(true);
+  let routeStopReason = $state<string | null>(null);
   let selected = $state<Record<string, number>>({});
   let phase = $state<'idle' | 'working' | 'done' | 'failed'>('idle');
   let errors = $state<string[]>([]);
-  /** 编译期警告 (暂不支持的演出等); 导出开始前由后端推来。 */
+  /** 编译期警告 (暂不支持的演出等); 预检与导出开始时都会刷新这一份。 */
   let warnings = $state<VideoExportWarning[]>([]);
   const warningSummary = $derived(summarizeWarnings(warnings, 5));
   let notice = $state('');
 
-  let outputDirectory = $state('');
+  let outputDirectory = $state(stored.outputDirectory);
   let outputName = $state('');
   let outputNameEdited = $state(false);
   let outputExists = $state(false);
@@ -133,9 +148,6 @@
   const output = $derived(
     outputDirectory.trim() && outputName.trim() ? joinPath(outputDirectory, outputName.trim()) : ''
   );
-
-  /* 上次使用的参数从用户设置恢复; 没有记录时用默认值。 */
-  const stored = appStore.settings.videoExport;
 
   /* 舞台尺寸用于把 720p/1080p… 换算成实际宽高; 默认按 WebGAL 的 2560×1440。 */
   let stageWidth = $state(2560);
@@ -165,23 +177,40 @@
   const exportVideoClip = $derived(contentMode !== 'audio');
   const includeAudio = $derived(contentMode !== 'video');
   let enableFilters = $state(stored.enableFilters);
-  let fxaa = $state<'off' | 'standard' | 'fast' | 'ssaa2' | 'msaa4' | 'smaa'>('standard');
+  let fxaa = $state<FxaaMode>(stored.fxaa as FxaaMode);
   let includeStage = $state(stored.includeStage);
   let includeUi = $state(stored.includeUi);
+
+  /* 预检结果: 计划时长、体积估算与编译期警告。参数改动后自动刷新。 */
+  let preflight = $state<VideoExportPreflight | null>(null);
+  let preflightError = $state('');
+  let preflightSequence = 0;
 
   /* 导出进度: 事件来自渲染器的逐帧回调 (约 1 秒一帧预览 + 每 10 帧一次进度)。 */
   let previewUrl = $state('');
   let progressCurrent = $state(0);
   let progressTotal = $state(0);
   let progressFps = $state(0);
+  /** 当前阶段: plan / init / render / finalize / audio。 */
+  let progressPhase = $state('');
+  /** 导出日志路径; 失败页用来打开现场。 */
+  let logPath = $state('');
+  /** 成片播放失败时的提示 (文件被占用/损坏/解码器拒绝时给用户一条出路)。 */
+  let playbackError = $state('');
+  /** 用户点「重新加载」时自增, 配合 key 块强制重建播放器。 */
+  let playbackReload = $state(0);
   let startedAt = $state(0);
   let finishedAt = $state(0);
   let tick = $state(0);
   let cancelRequested = $state(false);
   let resultPath = $state('');
 
-  /* 导出完成后，预览位置变成成片播放器；WAV 用 audio 控件。 */
-  const playbackUrl = $derived(phase === 'done' && resultPath ? convertFileSrc(resultPath) : '');
+  /* 导出完成后，预览位置变成成片播放器；WAV 用 audio 控件。
+     URL 带上导出时间做缓存破坏: 同一个路径先删后重导时, WebView2 可能仍按旧 URL
+     命中缓存, 表现就是"新片子点播放没反应"。 */
+  const playbackUrl = $derived(
+    phase === 'done' && resultPath ? `${convertFileSrc(resultPath)}?v=${finishedAt}-${playbackReload}` : ''
+  );
   const audioOutput = $derived(contentMode === 'audio' || /\.wav$/i.test(resultPath));
 
   const busy = $derived(phase === 'working');
@@ -228,16 +257,31 @@
     const remaining = (Math.max(0, progressTotal - progressCurrent) / progressCurrent) * elapsedSeconds;
     return `剩余约 ${formatDuration(remaining)}`;
   });
+  /** 阶段名：进度条上的文案不再从头到尾都是"正在渲染"。 */
+  const phaseText = $derived.by(() => {
+    if (phase === 'done') return '导出完成';
+    if (phase === 'failed') return '导出失败';
+    if (cancelRequested) return '正在取消…';
+    if (phase !== 'working') return '';
+    switch (progressPhase) {
+      case 'plan':
+        return '正在编译计划';
+      case 'init':
+        return '正在初始化编码器';
+      case 'finalize':
+        return '正在封装文件';
+      case 'audio':
+        return '正在混音导出';
+      default:
+        return '正在渲染';
+    }
+  });
+  /** 计划/初始化/封装没有帧进度，进度条用不确定态。 */
+  const indeterminate = $derived(phase === 'working' && ['plan', 'init', 'finalize'].includes(progressPhase));
   const bitrateLabel = $derived(BITRATE_OPTIONS.find((item) => item.value === bitrate)?.label ?? bitrate);
   /** 实测码率与产物大小: 只在拿到导出结果之后显示。 */
   const actualBitrateText = $derived(actualBitrateKbps > 0 ? `${actualBitrateKbps} kbps` : '');
-  const actualSizeText = $derived.by(() => {
-    if (actualBytes <= 0) return '';
-    // 十进制单位, 与资源管理器/发行说明的口径一致。
-    if (actualBytes >= 1_000_000_000) return `${(actualBytes / 1_000_000_000).toFixed(2)} GB`;
-    if (actualBytes >= 1_000_000) return `${(actualBytes / 1_000_000).toFixed(1)} MB`;
-    return `${Math.max(1, Math.round(actualBytes / 1000))} KB`;
-  });
+  const actualSizeText = $derived(actualBytes > 0 ? formatBytes(actualBytes) : '');
   const encoderLabel = $derived(ENCODER_OPTIONS.find((item) => item.value === encoder)?.label ?? encoder);
   /** 配置栏写清楚"自动"到底优先用什么。 */
   const encoderSummary = $derived(
@@ -270,29 +314,102 @@
     return names.join(' → ');
   });
 
-  /* 参数改动即写回用户设置; 下次打开/重启后恢复。用 untrack 避免 updateSettings
-     读取 appStore 又把 effect 注册成依赖。 */
+  /** 路线没走完时提前说明; 导出不会报错, 但会在这里停下。 */
+  const routeNotice = $derived.by(() => {
+    if (routeComplete) return '';
+    const reason = routeStopReason ? `（${routeStopReason}）` : '';
+    return `路线没有走完${reason}：导出会在这里停止。`;
+  });
+
+  /** 预检摘要: "预计 0:42 · 约 14.0 MB"。 */
+  const preflightText = $derived.by(() => {
+    if (!preflight) return '';
+    return preflightSummary(preflight.durationSeconds, preflight.estimatedBytes);
+  });
+
+  /** 设置页与导出提交共用同一份选项映射, 避免"预检看到的"和"真正导出的"对不上。 */
+  function currentOptions(): VideoExportOptions {
+    return {
+      resolution: Number(resolution),
+      fps: Math.round(clampNumber(fpsText, 30, 1, 120)),
+      bitrateKbps: Number(bitrate),
+      encoder,
+      fontScale: Number(fontScale),
+      autoSpeed: Math.round(clampNumber(autoSpeedText, 12, 0, 100)),
+      textSpeed: Math.round(clampNumber(textSpeedText, 24, 0, 100)),
+      figureSide: figureSideModern ? 'modern' : 'legacy',
+      audioOnly: !exportVideoClip,
+      includeAudio,
+      bgmVolume: Math.round(clampNumber(bgmVolumeText, 25, 0, 100)),
+      vocalVolume: Math.round(clampNumber(vocalVolumeText, 100, 0, 100)),
+      uiOnly: !includeStage,
+      stageOnly: !includeUi,
+      disableFilters: !enableFilters,
+      fxaa,
+      selected,
+    };
+  }
+
+  /* 参数改动写回用户设置; 下次打开/重启后恢复。两个细节:
+     ① 输入框每敲一个字符都写一次 localStorage 没有意义, 合并到 300ms 后;
+     ② 落盘前先夹值 —— 草稿里可能是空串或越界数字, 存原样会让下次打开时恢复出非法值。 */
   $effect(() => {
     const preferences = {
       resolution,
-      fps: fpsText,
+      fps: String(Math.round(clampNumber(fpsText, 30, 1, 120))),
       bitrate,
       encoder,
       content: contentMode,
-      bgmVolume: bgmVolumeText,
-      vocalVolume: vocalVolumeText,
+      bgmVolume: String(Math.round(clampNumber(bgmVolumeText, 25, 0, 100))),
+      vocalVolume: String(Math.round(clampNumber(vocalVolumeText, 100, 0, 100))),
       fontScale,
-      autoSpeed: autoSpeedText,
-      textSpeed: textSpeedText,
+      autoSpeed: String(Math.round(clampNumber(autoSpeedText, 12, 0, 100))),
+      textSpeed: String(Math.round(clampNumber(textSpeedText, 24, 0, 100))),
       figureSide: figureSideModern ? 'modern' : 'legacy',
       enableFilters,
       includeStage,
       includeUi,
+      fxaa,
+      lockStartScene,
+      outputDirectory: outputDirectory.trim(),
     };
-    untrack(() => actions.updateSettings({ videoExport: preferences }));
+    const id = setTimeout(() => {
+      // 用 untrack 避免 updateSettings 读取 appStore 又把 effect 注册成依赖。
+      untrack(() => actions.updateSettings({ videoExport: preferences }));
+    }, 300);
+    return () => clearTimeout(id);
   });
 
-  let timer: ReturnType<typeof setInterval> | undefined;
+  /* 预检: 参数/路线变化后合并 500ms 再编译一次计划。计划编译是毫秒级, 但输入过程中
+     每次按键都跑一遍没有必要, 而且会把警告区刷得一闪一闪。 */
+  $effect(() => {
+    if (!projectPath || phase !== 'idle' || status?.supported !== true) return;
+    const source = projectPath;
+    const scene = startScene;
+    const options = currentOptions();
+    const sequence = ++preflightSequence;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const result = await videoExportPreflight(source, scene, options);
+          if (sequence !== preflightSequence) return;
+          preflight = result;
+          preflightError = '';
+          // 预检的警告就是"本片哪些演出不会完整生效": 提前显示, 而不是等导出开始后再弹。
+          if (phase === 'idle') warnings = result.warnings;
+        } catch (error) {
+          if (sequence !== preflightSequence) return;
+          preflight = null;
+          preflightError = videoExportErrorText(error);
+        }
+      })();
+    }, 500);
+    return () => {
+      // 参数又变了/开始导出/组件卸载: 连还没回来的请求一起作废。
+      preflightSequence += 1;
+      clearTimeout(timer);
+    };
+  });
 
   onMount(() => {
     const unlisteners: UnlistenFn[] = [];
@@ -311,11 +428,18 @@
     void keep(
       listen<VideoExportProgress>('video-export:progress', (event) => {
         if (phase !== 'working') return;
-        // 音频阶段也会发进度，但 total 是音频事件数，不能覆盖视频帧总数。
-        if (event.payload.phase !== 'render') return;
-        progressCurrent = event.payload.current;
-        progressTotal = event.payload.total;
-        progressFps = event.payload.fps;
+        const payload = event.payload;
+        progressPhase = payload.phase;
+        if (payload.phase === 'render') {
+          progressCurrent = payload.current;
+          progressTotal = payload.total;
+          progressFps = payload.fps;
+        } else if (payload.phase === 'audio') {
+          // 音频阶段按 chunk 计数；与视频帧进度不会同时出现。
+          progressCurrent = payload.current;
+          progressTotal = payload.total;
+          progressFps = 0;
+        }
       })
     );
     void keep(
@@ -339,18 +463,25 @@
       })
     );
 
-    timer = setInterval(() => {
-      tick += 1;
-    }, 500);
     if (projectPath) {
-      outputDirectory = projectPath;
+      // 上次选过目录就沿用; 没选过才跟随项目目录。
+      if (!outputDirectory.trim()) outputDirectory = projectPath;
       void refresh();
     }
+    void refreshLogPath();
     return () => {
       disposed = true;
       for (const unlisten of unlisteners) unlisten();
-      if (timer) clearInterval(timer);
     };
+  });
+
+  /* 只在导出中每秒刷新一次“已用时间”；空闲时不要整屏重渲染。 */
+  $effect(() => {
+    if (phase !== 'working') return;
+    const id = setInterval(() => {
+      tick += 1;
+    }, 500);
+    return () => clearInterval(id);
   });
 
   async function refresh(): Promise<void> {
@@ -379,8 +510,10 @@
     try {
       const preview = await videoRoutePreview(projectPath, startScene, selected);
       route = preview.nodes;
+      routeComplete = preview.complete;
+      routeStopReason = preview.stopReason;
     } catch (error) {
-      errors = [...errors, String(error)];
+      errors = [...errors, videoExportErrorText(error)];
     }
   }
 
@@ -510,9 +643,11 @@
     warnings = [];
     notice = '';
     previewUrl = '';
+    playbackError = '';
     progressCurrent = 0;
     progressTotal = 0;
     progressFps = 0;
+    progressPhase = '';
     cancelRequested = false;
     resultPath = '';
     startedAt = Date.now();
@@ -522,25 +657,7 @@
     actualBitrateKbps = 0;
 
     try {
-      const result = await exportVideo(source, target, startScene, {
-        resolution: Number(resolution),
-        fps: Math.round(clampNumber(fpsText, 30, 1, 120)),
-        bitrateKbps: Number(bitrate),
-        encoder,
-        fontScale: Number(fontScale),
-        autoSpeed: Math.round(clampNumber(autoSpeedText, 12, 0, 100)),
-        textSpeed: Math.round(clampNumber(textSpeedText, 24, 0, 100)),
-        figureSide: figureSideModern ? 'modern' : 'legacy',
-        audioOnly: !exportVideoClip,
-        includeAudio,
-        bgmVolume: Math.round(clampNumber(bgmVolumeText, 25, 0, 100)),
-        vocalVolume: Math.round(clampNumber(vocalVolumeText, 100, 0, 100)),
-        uiOnly: !includeStage,
-        stageOnly: !includeUi,
-        disableFilters: !enableFilters,
-        fxaa,
-        selected,
-      });
+      const result = await exportVideo(source, target, startScene, currentOptions());
       resultPath = result.output;
       if (result.encoder) actualEncoder = result.encoder;
       // 实测产物大小与码率: 完成页据此对照配置里的"码率"预设。
@@ -552,9 +669,10 @@
       finishedAt = Date.now();
       phase = 'done';
     } catch (error) {
-      const message = String(error);
+      // 结构化错误: 取消看 code, 其余用 message 展示。
+      const message = videoExportErrorText(error);
       finishedAt = Date.now();
-      if (message.includes('已取消')) {
+      if (isVideoExportCancelled(error)) {
         // 取消是用户主动行为, 退回表单, 不当成错误。
         startedAt = 0;
         finishedAt = 0;
@@ -564,7 +682,36 @@
       }
       phase = 'failed';
       errors = [message];
+      void refreshLogPath();
     }
+  }
+
+  /** 取（或重新取）导出日志路径。 */
+  async function refreshLogPath(): Promise<void> {
+    try {
+      logPath = (await videoExportLogPath()) ?? '';
+    } catch {
+      logPath = '';
+    }
+  }
+
+  /** 在文件管理器里选中本次导出的日志；失败页的排障入口。 */
+  async function openLog(): Promise<void> {
+    if (!logPath) await refreshLogPath();
+    if (!logPath) {
+      errors = [...errors, '未找到导出日志；本次导出可能还没有写出日志。'];
+      return;
+    }
+    try {
+      await revealItemInDir(logPath);
+    } catch (error) {
+      errors = [...errors, String(error)];
+    }
+  }
+
+  /** 失败后按同一组参数再跑一次。 */
+  function retry(): void {
+    void run();
   }
 
   /** 在文件管理器里选中产物 (与资源浏览器的「在文件夹中显示」同一 API)。 */
@@ -615,6 +762,7 @@
   function afterDelete(message: string): void {
     resultPath = '';
     previewUrl = '';
+    playbackError = '';
     startedAt = 0;
     finishedAt = 0;
     actualBytes = 0;
@@ -622,6 +770,17 @@
     phase = 'idle';
     notice = message;
     void checkOutputName(false);
+  }
+
+  /** 播放器报错时给出可操作的提示, 而不是让用户对着黑屏。 */
+  function handlePlaybackError(): void {
+    playbackError =
+      '成片无法播放：文件可能被其他程序占用，或当前播放器不支持这个编码。可以点「重新加载」重试，或用「打开所在目录」交给系统播放器。';
+  }
+
+  function reloadPlayback(): void {
+    playbackError = '';
+    playbackReload += 1;
   }
 
   async function cancel(): Promise<void> {
@@ -634,6 +793,27 @@
     }
   }
 </script>
+
+{#snippet warningList()}
+  <div class="video-warnings">
+    <p class="video-warnings-title">
+      本片含 {warningSummary.total} 处暂未完整支持的演出，导出会继续。
+    </p>
+    <ul>
+      {#each warningSummary.shown as warning, index (index)}
+        <li>
+          {#if warningLocation(warning)}
+            <span class="video-warning-location">{warningLocation(warning)}</span>
+          {/if}
+          {warning.message}
+        </li>
+      {/each}
+      {#if warningSummary.hidden > 0}
+        <li>另有 {warningSummary.hidden} 处，详见导出日志。</li>
+      {/if}
+    </ul>
+  </div>
+{/snippet}
 
 <AppDialog
   title={phase === 'idle'
@@ -849,6 +1029,19 @@
         </div>
       </section>
 
+      {#if routeNotice}
+        <p class="muted">{routeNotice}</p>
+      {/if}
+      {#if preflightText}
+        <p class="muted">{preflightText}</p>
+      {/if}
+      {#if preflightError}
+        <p class="muted">预检失败：{preflightError}</p>
+      {/if}
+      {#if warnings.length > 0}
+        {@render warningList()}
+      {/if}
+
       {#if errors.length > 0}
         <div class="video-errors">
           <ul>
@@ -864,12 +1057,15 @@
       <div class="video-progress-main">
         <div class="video-preview" class:video-preview-empty={previewUrl === '' && !playbackUrl}>
           {#if playbackUrl}
-            {#if audioOutput}
-              <audio class="video-playback-audio" src={playbackUrl} controls></audio>
-            {:else}
-              <!-- svelte-ignore a11y_media_has_caption -->
-              <video src={playbackUrl} controls playsinline preload="metadata"></video>
-            {/if}
+            <!-- key 块保证每次导出/重载都拿到新的播放器实例, 不沿用上一支片子的解码状态。 -->
+            {#key `${resultPath}:${finishedAt}:${playbackReload}`}
+              {#if audioOutput}
+                <audio class="video-playback-audio" src={playbackUrl} controls onerror={handlePlaybackError}></audio>
+              {:else}
+                <!-- svelte-ignore a11y_media_has_caption -->
+                <video src={playbackUrl} controls playsinline preload="metadata" onerror={handlePlaybackError}></video>
+              {/if}
+            {/key}
           {:else if previewUrl}
             <img src={previewUrl} alt="当前画面" />
           {:else}
@@ -882,22 +1078,25 @@
           {/if}
         </div>
 
+        {#if playbackError}
+          <div class="video-warnings">
+            <p class="video-warnings-title">{playbackError}</p>
+            <Button icon="ArrowClockwise" onclick={reloadPlayback}>重新加载</Button>
+          </div>
+        {/if}
+
         <div class="video-progress-track">
-          <div class="video-progress-fill" style="width: {percent}%"></div>
+          <div
+            class="video-progress-fill"
+            class:video-progress-fill-indeterminate={indeterminate}
+            style="width: {indeterminate ? 30 : percent}%"
+          ></div>
         </div>
         <div class="video-progress-meta">
-          <span>
-            {#if phase === 'done'}
-              导出完成
-            {:else if phase === 'failed'}
-              导出失败
-            {:else if cancelRequested}
-              正在取消…
-            {:else}
-              正在渲染
-            {/if}
-          </span>
-          <span>{percent}%</span>
+          <span>{phaseText}</span>
+          {#if !indeterminate}
+            <span>{percent}%</span>
+          {/if}
           <span>{timeProgressText}</span>
           <span>{startedAt > 0 ? `已用 ${elapsedText}` : ''}</span>
           {#if etaText}
@@ -910,24 +1109,7 @@
         </div>
 
         {#if warnings.length > 0}
-          <div class="video-warnings">
-            <p class="video-warnings-title">
-              本片含 {warningSummary.total} 处暂未完整支持的演出，导出会继续。
-            </p>
-            <ul>
-              {#each warningSummary.shown as warning, index (index)}
-                <li>
-                  {#if warningLocation(warning)}
-                    <span class="video-warning-location">{warningLocation(warning)}</span>
-                  {/if}
-                  {warning.message}
-                </li>
-              {/each}
-              {#if warningSummary.hidden > 0}
-                <li>另有 {warningSummary.hidden} 处，详见导出日志。</li>
-              {/if}
-            </ul>
-          </div>
+          {@render warningList()}
         {/if}
 
         {#if errors.length > 0}
@@ -988,6 +1170,8 @@
       <Button appearance="primary" onclick={onClose}>完成</Button>
     {:else if phase === 'failed'}
       <Button onclick={() => (phase = 'idle')}>返回设置</Button>
+      <Button icon="ArrowClockwise" onclick={retry}>重试</Button>
+      <Button icon="Document" onclick={() => void openLog()}>打开日志</Button>
       <Button appearance="primary" onclick={onClose}>关闭</Button>
     {:else}
       <Button onclick={onClose}>关闭</Button>

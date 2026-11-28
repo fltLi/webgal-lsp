@@ -6,7 +6,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 
 /// 渲染器构建产物里被链接的静态库名 (与 CMake target 同名)。
@@ -36,6 +36,7 @@ fn main() {
         "native/webgal-video-render/src",
         "native/webgal-video-render/include",
         "native/webgal-video-render/shaders",
+        "native/webgal-video-render/assets",
         "native/webgal-video-render/cmake",
     ] {
         print_rerun_if_changed(&workspace_root.join(relative));
@@ -127,6 +128,16 @@ fn configure(workspace_root: &Path, build_dir: &Path, config: &str) {
             workspace_root.join("build/vcpkg_installed").display()
         ));
 
+    // 新构建树优先用 Ninja（与 CMakePresets 一致）：并行编译，而且头文件依赖正确。
+    // 已有 CMakeCache 时不换生成器，否则 CMake 会报 generator mismatch；显式设置
+    // `CMAKE_GENERATOR` 时尊重用户选择。
+    if !build_dir.join("CMakeCache.txt").exists()
+        && std::env::var_os("CMAKE_GENERATOR").is_none()
+        && command_available("ninja")
+    {
+        command.arg("-G").arg("Ninja");
+    }
+
     // Rust 用 +crt-static 时 C++ 必须一起切到 /MT, 否则链接期会报 RuntimeLibrary 不匹配.
     if target_features()
         .iter()
@@ -145,9 +156,20 @@ fn build(build_dir: &Path, config: &str) {
         .arg(build_dir)
         .arg("--config")
         .arg(config)
+        // Ninja 与 MSBuild 都会把 --parallel 映射到各自的并行参数。
+        .arg("--parallel")
         .arg("--target")
         .arg(LIB_NAME);
     run(command, "编译 C++ 渲染器失败");
+}
+
+fn command_available(program: &str) -> bool {
+    Command::new(program)
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 fn run(mut command: Command, what: &str) {

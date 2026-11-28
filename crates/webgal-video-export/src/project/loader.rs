@@ -6,6 +6,7 @@
 //! 场景使用 `webgal-language-core` 的 `Scene`, 它与 LSP 共用一套语句解析。
 
 use std::{
+    cell::OnceCell,
     collections::BTreeMap,
     fs,
     path::{Component, Path, PathBuf},
@@ -43,28 +44,189 @@ impl GameConfig {
             values,
         }
     }
+
+    /// 舞台尺寸；与 `Project::stage_size` 同一套读取规则（缺省/非法值回落到默认）。
+    pub fn stage_size(&self) -> (u32, u32) {
+        let read = |key: &str, fallback: u32| {
+            self.values
+                .get(key)
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|value| *value >= 64)
+                .unwrap_or(fallback)
+        };
+        (
+            read("Stage_Width", DEFAULT_STAGE_SIZE.0),
+            read("Stage_Height", DEFAULT_STAGE_SIZE.1),
+        )
+    }
 }
 
 /// 一个场景文件。
+///
+/// 解析是惰性的：`Project::open` 只登记路径，第一次访问某个场景时才读文件并解析。
+/// 导出通常只走少数场景，没必要为整棵目录付解析成本；解析错误也会缓存，重复访问不会
+/// 反复读盘。
 #[derive(Debug)]
 pub struct SceneEntry {
     /// 相对 `game/scene/` 的路径, 使用 `/`.
     pub name: String,
     /// 绝对路径.
     pub path: PathBuf,
-    /// 解析后的场景.
-    pub scene: Scene,
+    scene: OnceCell<std::result::Result<Scene, String>>,
 }
 
 impl SceneEntry {
+    /// 解析后的场景；首次访问才读盘。
+    pub fn scene(&self) -> Result<&Scene> {
+        match self.scene.get_or_init(|| {
+            fs::read_to_string(&self.path)
+                .map_err(|error| format!("读取 {} 失败: {error}", self.path.display()))
+                .map(Scene::from_str)
+        }) {
+            Ok(scene) => Ok(scene),
+            Err(message) => Err(Error::Unsupported(format!("场景 {} {message}", self.name))),
+        }
+    }
+
+    /// 语句列表；行号由调用方按需加 1。
+    pub fn sentence_list(&self) -> Result<&[SentenceInfo<'_>]> {
+        Ok(self.scene()?.sentences())
+    }
+
     /// 语句及其 1 起始行号.
-    pub fn sentences(&self) -> impl Iterator<Item = (usize, &SentenceInfo<'_>)> {
-        self.scene
-            .sentences()
+    pub fn sentences(&self) -> Result<impl Iterator<Item = (usize, &SentenceInfo<'_>)>> {
+        Ok(self
+            .sentence_list()?
             .iter()
             .enumerate()
-            .map(|(index, sentence)| (index + 1, sentence))
+            .map(|(index, sentence)| (index + 1, sentence)))
     }
+}
+
+/// 项目目录与配置；不解析任何场景脚本。
+struct ProjectLayout {
+    root: PathBuf,
+    config: GameConfig,
+    scene_dir: PathBuf,
+}
+
+/// 解析项目根目录（或直接指向 `game/` 的路径）并读取 `game/config.txt`。
+fn load_layout(path: impl Into<PathBuf>) -> Result<ProjectLayout> {
+    let input = path.into();
+    if !input.is_dir() {
+        return Err(Error::InvalidProject {
+            path: input,
+            missing: "目录".to_owned(),
+        });
+    }
+    let input = fs::canonicalize(&input).map_err(|source| Error::Io {
+        path: input,
+        source,
+    })?;
+
+    let direct_game = input.join("game");
+    let (root, game_dir) = if direct_game.is_dir() {
+        (input.clone(), direct_game)
+    } else if input
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("game"))
+        && input.join("config.txt").is_file()
+    {
+        let root = input
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| input.clone());
+        (root, input.clone())
+    } else {
+        return Err(Error::InvalidProject {
+            path: input,
+            missing: "game/".to_owned(),
+        });
+    };
+
+    let config_path = game_dir.join("config.txt");
+    if !config_path.is_file() {
+        return Err(Error::InvalidProject {
+            path: root,
+            missing: "game/config.txt".to_owned(),
+        });
+    }
+    let config_text = fs::read_to_string(&config_path).map_err(|source| Error::Io {
+        path: config_path.clone(),
+        source,
+    })?;
+    let config = GameConfig::from_config(&Config::from_str(&config_text));
+
+    let scene_dir = game_dir.join("scene");
+    if !scene_dir.is_dir() {
+        return Err(Error::InvalidProject {
+            path: root,
+            missing: "game/scene/".to_owned(),
+        });
+    }
+
+    Ok(ProjectLayout {
+        root,
+        config,
+        scene_dir,
+    })
+}
+
+/// 列出 `game/scene/*.txt`（名称按字典序，使用 `/` 分隔）。
+fn scene_files(scene_dir: &Path) -> Result<Vec<(String, PathBuf)>> {
+    let mut files = Vec::new();
+    for entry in WalkDir::new(scene_dir).max_depth(1).follow_links(false) {
+        let entry = entry.map_err(|error| Error::Io {
+            path: scene_dir.to_path_buf(),
+            source: std::io::Error::other(error),
+        })?;
+        if !entry.file_type().is_file()
+            || !entry
+                .path()
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("txt"))
+        {
+            continue;
+        }
+        let path = entry.into_path();
+        let name = path
+            .strip_prefix(scene_dir)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        files.push((name, path));
+    }
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+    Ok(files)
+}
+
+/// 导出对话框用的轻量项目信息：只列场景名与舞台尺寸，不读脚本内容。
+///
+/// `Project::open` 会读并解析所有场景（500 个场景、6 MB 脚本约 0.6 s）；
+/// 打开对话框只需要场景列表与舞台尺寸，用这个就不必先付解析成本。
+#[derive(Debug, Clone)]
+pub struct ProjectListing {
+    pub scenes: Vec<String>,
+    pub stage_size: (u32, u32),
+}
+
+/// 只扫描场景目录与 `config.txt`，不解析脚本。
+pub fn list_scenes(path: impl Into<PathBuf>) -> Result<ProjectListing> {
+    let layout = load_layout(path)?;
+    let scenes: Vec<String> = scene_files(&layout.scene_dir)?
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    if scenes.is_empty() {
+        return Err(Error::InvalidProject {
+            path: layout.root,
+            missing: "game/scene/*.txt".to_owned(),
+        });
+    }
+    Ok(ProjectListing {
+        scenes,
+        stage_size: layout.config.stage_size(),
+    })
 }
 
 /// 已加载的 WebGAL 项目。
@@ -153,16 +315,12 @@ impl Project {
                 .unwrap_or(&path)
                 .to_string_lossy()
                 .replace('\\', "/");
-            let content = fs::read_to_string(&path).map_err(|source| Error::Io {
-                path: path.clone(),
-                source,
-            })?;
             scenes.insert(
                 name.clone(),
                 SceneEntry {
                     name,
                     path,
-                    scene: Scene::from_str(content),
+                    scene: OnceCell::new(),
                 },
             );
         }
@@ -205,18 +363,7 @@ impl Project {
     /// 脚本里的 `-transform` 坐标与模板 CSS 都按这个尺寸书写; 导出分辨率只决定
     /// 输出多大, 画幅 (宽高比) 必须跟随舞台, 否则构图会被拉伸。
     pub fn stage_size(&self) -> (u32, u32) {
-        let read = |key: &str, fallback: u32| {
-            self.config
-                .values
-                .get(key)
-                .and_then(|value| value.trim().parse::<u32>().ok())
-                .filter(|value| *value >= 64)
-                .unwrap_or(fallback)
-        };
-        (
-            read("Stage_Width", DEFAULT_STAGE_SIZE.0),
-            read("Stage_Height", DEFAULT_STAGE_SIZE.1),
-        )
+        self.config.stage_size()
     }
 
     /// 模板信息.

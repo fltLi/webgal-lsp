@@ -1,0 +1,4 @@
+changeBg:bg.png -next;
+setAnimation:shake -target=bg-main -next;
+changeBg:bg2.png;
+end;

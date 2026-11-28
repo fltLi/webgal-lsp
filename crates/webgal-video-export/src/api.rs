@@ -151,12 +151,13 @@ pub fn route_preview(
             stop_reason = Some(format!("场景不存在: {scene_name}"));
             break;
         };
-        let sentences: Vec<_> = entry.sentences().collect();
+        let sentences = entry.sentence_list()?;
         if line >= sentences.len() {
             complete = true;
             break;
         }
-        let (line_number, info) = sentences[line];
+        let info = &sentences[line];
+        let line_number = line + 1;
         match &info.sentence {
             Sentence::Choose(choose) => {
                 let key = format!("{scene_name}:{line_number}");
@@ -192,7 +193,7 @@ pub fn route_preview(
                             scene_name = target;
                             line = 0;
                         } else {
-                            line = label_line(entry, &target).unwrap_or(line + 1);
+                            line = label_line(entry, &target)?.unwrap_or(line + 1);
                         }
                     }
                     None => line += 1,
@@ -237,14 +238,16 @@ pub fn route_preview(
     })
 }
 
-fn label_line(entry: &crate::project::SceneEntry, label: &str) -> Option<usize> {
+fn label_line(entry: &crate::project::SceneEntry, label: &str) -> Result<Option<usize>> {
     use webgal_language_core::sentence::Sentence;
-    entry
-        .sentences()
-        .find_map(|(line, info)| match &info.sentence {
-            Sentence::Label(value) if value.label == label => Some(line - 1),
+    Ok(entry
+        .sentence_list()?
+        .iter()
+        .enumerate()
+        .find_map(|(index, info)| match &info.sentence {
+            Sentence::Label(value) if value.label == label => Some(index),
             _ => None,
-        })
+        }))
 }
 
 /// 按播放速度缩短整条时间线。

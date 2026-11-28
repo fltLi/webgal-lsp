@@ -120,7 +120,25 @@ pub fn inspect(project: &Project) -> Inspection {
             ..SceneReport::default()
         };
 
-        for (line, info) in entry.sentences() {
+        let sentences = match entry.sentence_list() {
+            Ok(sentences) => sentences,
+            // 惰性解析后，坏场景的错误在这里第一次暴露；继续检查其它场景，不要整份放弃。
+            Err(error) => {
+                push_issue(
+                    &mut issues,
+                    Severity::Error,
+                    "WG_PARSE",
+                    error.to_string(),
+                    name,
+                    1,
+                );
+                reports.push(report);
+                continue;
+            }
+        };
+
+        for (index, info) in sentences.iter().enumerate() {
+            let line = index + 1;
             report.lines += 1;
             stats.lines += 1;
 

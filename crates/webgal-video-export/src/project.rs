@@ -2,7 +2,7 @@
 
 //! WebGAL 项目读取。
 
-pub use loader::{GameConfig, Project, SceneEntry};
+pub use loader::{GameConfig, Project, ProjectListing, SceneEntry, list_scenes};
 pub use template::TemplateInfo;
 
 mod loader;

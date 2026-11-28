@@ -5,6 +5,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -75,6 +76,34 @@ std::filesystem::path sample_path(const char* name) {
 }
 
 } // namespace
+
+TEST_CASE("bgra to nv12 conversion matches the limited-range coefficients") {
+    // 转换现在直接写进 Media Foundation 的缓冲区, 不再有中间那张整帧图兜底;
+    // 用固定像素钉住有限范围 (16-235, 色度以 128 为中心) 的系数与四舍五入。
+    const auto encode = [](std::uint8_t b, std::uint8_t g, std::uint8_t r, bool bt709) {
+        constexpr std::uint32_t width = 4;
+        constexpr std::uint32_t height = 2;
+        constexpr std::size_t plane = static_cast<std::size_t>(width) * height;
+        std::vector<std::uint8_t> bgra(plane * 4);
+        for (std::size_t index = 0; index < bgra.size(); index += 4) {
+            bgra[index] = b;
+            bgra[index + 1] = g;
+            bgra[index + 2] = r;
+            bgra[index + 3] = 255;
+        }
+        std::vector<std::uint8_t> nv12(plane * 3 / 2);
+        media::convert_bgra_to_nv12(bgra.data(), width, height, bt709, nv12.data());
+        return std::array<int, 3>{nv12[0], nv12[plane], nv12[plane + 1]};
+    };
+
+    CHECK(encode(0, 0, 0, false) == std::array<int, 3>{16, 128, 128});
+    CHECK(encode(255, 255, 255, false) == std::array<int, 3>{235, 128, 128});
+    CHECK(encode(0, 0, 255, false) == std::array<int, 3>{82, 90, 240});
+    CHECK(encode(0, 255, 0, false) == std::array<int, 3>{144, 54, 34});
+    CHECK(encode(255, 0, 0, false) == std::array<int, 3>{41, 240, 110});
+    // 720 线以上走 BT.709: 亮度系数和是 219/256, 纯白的 Y 比 BT.601 少 1。
+    CHECK(encode(255, 255, 255, true) == std::array<int, 3>{234, 128, 128});
+}
 
 TEST_CASE("mf encoder applies rate control, keyframes and color metadata") {
     const auto output = sample_path("webgal-mf-encoder-settings.mp4");

@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "live2d/core_loader.hpp"
@@ -114,6 +115,11 @@ class Model {
     const std::vector<std::filesystem::path>& textures() const {
         return textures_;
     }
+    /// 加载这个模型时读过的所有文件 (model3 / moc3 / 贴图 / motion / expression / physics)。
+    /// 渲染器跨导出复用模型时用它校验素材有没有被改过。
+    const std::vector<std::filesystem::path>& sources() const {
+        return sources_;
+    }
     csmVector2 canvas_size() const {
         return canvas_size_;
     }
@@ -184,7 +190,17 @@ class Model {
     /// 上一帧的 renderOrder 序列；顺序未变时跳过 stable_sort。
     std::vector<int> last_render_orders_;
     std::vector<std::filesystem::path> textures_;
+    std::vector<std::filesystem::path> sources_;
     std::map<std::string, Motion> motions_;
+    /// model3.json 里登记了、但文件缺失而被跳过的 motion 名。
+    ///
+    /// 这些名字被脚本点到时按"没有 motion"渲染（默认参数），而不是整片失败；
+    /// 脚本写错名字（从未在 model3.json 里登记）仍然报错，保留拼写错误的诊断。
+    std::unordered_set<std::string> skipped_motions_;
+    /// model3.json 里登记了、但文件缺失而被跳过的表情名。
+    ///
+    /// 与 `skipped_motions_` 同理: 脚本点到它时按"没有表情"渲染，而不是整片失败。
+    std::unordered_set<std::string> skipped_expressions_;
     std::map<std::string, Expression> expressions_;
     /// motion 层参数的上一帧值; WebGAL 的 `loadParameters` 每帧恢复的就是它。
     std::vector<float> motion_values_;

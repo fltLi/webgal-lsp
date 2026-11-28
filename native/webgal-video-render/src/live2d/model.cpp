@@ -2,6 +2,7 @@
 
 #include "live2d/model.hpp"
 
+#include "common/log.hpp"
 #include "common/path.hpp"
 
 #include <nlohmann/json.hpp>
@@ -170,6 +171,7 @@ void Model::release() {
     drawables_.clear();
     drawable_lookup_.clear();
     textures_.clear();
+    sources_.clear();
     motions_.clear();
     expressions_.clear();
     motion_values_.clear();
@@ -187,6 +189,8 @@ void Model::release() {
 
 bool Model::load(const CoreApi& api, const std::filesystem::path& model3, std::string& error) {
     release();
+    // 记录读过的每个文件: 渲染器在下次导出前按修改时间判断模型要不要重载。
+    sources_.push_back(model3);
     nlohmann::json json;
     if (!read_json(model3, json, error)) {
         return false;
@@ -210,6 +214,7 @@ bool Model::load(const CoreApi& api, const std::filesystem::path& model3, std::s
     if (!read_file(base / moc_name, moc_bytes, error)) {
         return false;
     }
+    sources_.push_back(base / from_utf8(moc_name));
     moc_memory_ = aligned_alloc(moc_bytes.size());
     if (moc_memory_ == nullptr) {
         error = "moc3 内存分配失败";
@@ -266,6 +271,7 @@ bool Model::load(const CoreApi& api, const std::filesystem::path& model3, std::s
     for (const auto& texture : texture_names) {
         textures_.push_back(base / from_utf8(texture));
     }
+    sources_.insert(sources_.end(), textures_.begin(), textures_.end());
 
     try {
         const auto& references = json.at("FileReferences");
@@ -281,8 +287,15 @@ bool Model::load(const CoreApi& api, const std::filesystem::path& model3, std::s
                 Motion motion;
                 // WebGAL 的 `idleMotionFadingDuration` 是 2s，普通 motion 是 0.5s。
                 const float default_fade = name == "Idle" ? 2.0F : 0.5F;
-                if (!load_motion(base / from_utf8(file), default_fade, motion, error)) {
-                    return false;
+                sources_.push_back(base / from_utf8(file));
+                // 素材不完整的工程很常见 (例如从完整工程里裁剪出来的测试工程)，
+                // 单个 motion 缺失只跳过它，不能让整片导出失败。错误写进局部变量:
+                // 外层 `error` 一旦被写入，即使模型其余部分都加载成功也会留下失败原因。
+                std::string motion_error;
+                if (!load_motion(base / from_utf8(file), default_fade, motion, motion_error)) {
+                    log::warn("跳过 Live2D motion " + name + " (" + file + "): " + motion_error);
+                    skipped_motions_.insert(name);
+                    continue;
                 }
                 motions_.emplace(name, std::move(motion));
             }
@@ -295,16 +308,29 @@ bool Model::load(const CoreApi& api, const std::filesystem::path& model3, std::s
                     continue;
                 }
                 Expression parsed;
-                if (!load_expression(base / from_utf8(file), parsed, error)) {
-                    return false;
+                // 与 motion 同理: 缺文件只跳过这个表情，不能整片失败。
+                sources_.push_back(base / from_utf8(file));
+                std::string expression_error;
+                if (!load_expression(base / from_utf8(file), parsed, expression_error)) {
+                    log::warn("跳过 Live2D 表情 " + name + " (" + file + "): " + expression_error);
+                    skipped_expressions_.insert(name);
+                    continue;
                 }
                 expressions_.emplace(name, std::move(parsed));
             }
         }
         const std::string physics_file = references.value("Physics", std::string{});
-        if (!physics_file.empty() &&
-            !physics_.load(base / from_utf8(physics_file), parameter_index_, error)) {
-            return false;
+        if (!physics_file.empty()) {
+            const auto physics_path = base / from_utf8(physics_file);
+            sources_.push_back(physics_path);
+            std::error_code code;
+            if (!std::filesystem::is_regular_file(physics_path, code)) {
+                // 素材被裁剪过的工程很常见; physics 只影响装饰性摆动, 缺文件不该让
+                // 整片失败。文件存在但解析失败仍然报错 (那是素材本身损坏)。
+                log::warn("跳过缺失的 Live2D physics: " + physics_file);
+            } else if (!physics_.load(physics_path, parameter_index_, error)) {
+                return false;
+            }
         }
     } catch (const std::exception& exception) {
         error =
@@ -643,6 +669,12 @@ bool Model::apply_motion(const std::optional<std::string>& motion, float time, s
 
     const auto found = motions_.find(*motion);
     if (found == motions_.end()) {
+        // 文件缺失而被跳过的 motion：按"没有 motion"渲染。日志已在加载时打过一次，
+        // 这里不能每帧再打（render 每帧都会走到这里）。
+        if (skipped_motions_.contains(*motion)) {
+            std::copy(motion_values_.begin(), motion_values_.end(), parameter_values_);
+            return true;
+        }
         error = "model3.json 中不存在 motion: " + *motion;
         return false;
     }
@@ -676,6 +708,10 @@ void Model::apply_expression_values(const std::optional<std::string>& expression
     }
     const auto found = expressions_.find(*expression);
     if (found == expressions_.end()) {
+        // 文件缺失而被跳过的表情: 按"没有表情"渲染。日志已在加载时打过一次。
+        if (skipped_expressions_.contains(*expression)) {
+            return;
+        }
         // 某些模型用名为 `default` 的表情回到默认脸; 没有该表情时按“清除覆盖”处理。
         if (*expression != "default") {
             error = "model3.json 中不存在表情: " + *expression;

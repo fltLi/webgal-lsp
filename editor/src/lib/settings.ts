@@ -63,6 +63,12 @@ export interface VideoExportPreferences {
   enableFilters: boolean;
   includeStage: boolean;
   includeUi: boolean;
+  /** 抗锯齿档位：off / standard / fast / ssaa2 / msaa4 / smaa。 */
+  fxaa: string;
+  /** 起始场景是否跟随编辑器当前打开的场景；false 时用项目默认起始场景。 */
+  lockStartScene: boolean;
+  /** 上次选择的导出目录；空串表示"跟随项目目录"。 */
+  outputDirectory: string;
 }
 
 export interface Settings {
@@ -135,6 +141,10 @@ export const defaultSettings: Settings = {
     enableFilters: true,
     includeStage: true,
     includeUi: true,
+    // SMAA 是保边与成本之间最平衡的一档：比 FXAA 边缘干净，又不像 SSAA 那样按 4 倍显存渲染。
+    fxaa: 'smaa',
+    lockStartScene: true,
+    outputDirectory: '',
   },
 };
 
@@ -222,6 +232,10 @@ function normalizeVideoExport(raw: unknown): VideoExportPreferences {
     enableFilters: flag(value.enableFilters, defaults.enableFilters),
     includeStage: flag(value.includeStage, defaults.includeStage),
     includeUi: flag(value.includeUi, defaults.includeUi),
+    fxaa: text(value.fxaa, defaults.fxaa, ['off', 'standard', 'fast', 'ssaa2', 'msaa4', 'smaa']),
+    lockStartScene: flag(value.lockStartScene, defaults.lockStartScene),
+    // 目录不做白名单校验: 它可以是任意绝对路径, 只要求是字符串并在有值时用原文。
+    outputDirectory: typeof value.outputDirectory === 'string' ? value.outputDirectory : defaults.outputDirectory,
   };
 }
 

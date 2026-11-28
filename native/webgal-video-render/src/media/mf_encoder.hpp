@@ -16,6 +16,14 @@ namespace webgal::media {
 /// 长片拖动等于从头解码; ffmpeg 路径用同一个值, 两条编码路径的关键帧密度一致。
 std::uint32_t default_keyframe_interval(std::uint32_t fps_num, std::uint32_t fps_den);
 
+/// BGRA -> NV12 (BT.601 或 BT.709, 有限范围), 直接写进 `nv12`
+/// (容量必须是 `width * height * 3 / 2`, 宽高必须是偶数)。
+///
+/// 抽成独立函数是为了能拿固定像素验证转换精度 —— 它现在直接写进 Media Foundation
+/// 的缓冲区, 不再经过中间那张整帧图, 算错一个系数不会再有"多一次拷贝"来兜底。
+void convert_bgra_to_nv12(const std::uint8_t* bgra, std::uint32_t width, std::uint32_t height,
+                          bool bt709, std::uint8_t* nv12);
+
 /// 编码器实际生效的参数; 写进日志, 也让验收用例能钉住"参数真的落到了编码器上"。
 struct EncoderSettings {
     /// 目标平均码率 (kbps)。

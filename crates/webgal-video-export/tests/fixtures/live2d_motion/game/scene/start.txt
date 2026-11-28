@@ -1,0 +1,4 @@
+changeFigure:haru/haru.model3.json -id=haru -next;
+changeFigure:haru/haru.model3.json -id=haru;
+:测试缺 motion 的模型;
+end;

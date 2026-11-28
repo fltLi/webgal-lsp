@@ -18,7 +18,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
+#include <deque>
+#include <mutex>
 #include <sstream>
 #include <string_view>
 #include <thread>
@@ -131,6 +134,81 @@ std::string h264_level_name(std::uint32_t level) {
 
 } // namespace
 
+void convert_bgra_to_nv12(const std::uint8_t* bgra, std::uint32_t width, std::uint32_t height,
+                          bool bt709, std::uint8_t* nv12) {
+    const YuvMatrix& matrix = bt709 ? kBt709 : kBt601;
+    const auto w = static_cast<int>(width);
+    const auto h = static_cast<int>(height);
+    std::uint8_t* y_plane = nv12;
+    std::uint8_t* uv_plane = nv12 + static_cast<std::size_t>(width) * height;
+    const auto convert_range = [&](int begin, int end) {
+        for (int y = begin; y + 1 < end; y += 2) {
+            const std::uint8_t* row0 = bgra + static_cast<std::size_t>(y) * w * 4;
+            const std::uint8_t* row1 = row0 + static_cast<std::size_t>(w) * 4;
+            std::uint8_t* luma0 = y_plane + static_cast<std::size_t>(y) * w;
+            std::uint8_t* luma1 = luma0 + w;
+            for (int x = 0; x + 1 < w; x += 2) {
+                const int b00 = row0[x * 4 + 0];
+                const int g00 = row0[x * 4 + 1];
+                const int r00 = row0[x * 4 + 2];
+                const int b01 = row0[x * 4 + 4];
+                const int g01 = row0[x * 4 + 5];
+                const int r01 = row0[x * 4 + 6];
+                const int b10 = row1[x * 4 + 0];
+                const int g10 = row1[x * 4 + 1];
+                const int r10 = row1[x * 4 + 2];
+                const int b11 = row1[x * 4 + 4];
+                const int g11 = row1[x * 4 + 5];
+                const int r11 = row1[x * 4 + 6];
+                const auto to_byte = [](int value) {
+                    return static_cast<std::uint8_t>(std::clamp(value, 0, 255));
+                };
+                luma0[x] = to_byte(
+                    ((matrix.luma_r * r00 + matrix.luma_g * g00 + matrix.luma_b * b00 + 128) >> 8) +
+                    16);
+                luma0[x + 1] = to_byte(
+                    ((matrix.luma_r * r01 + matrix.luma_g * g01 + matrix.luma_b * b01 + 128) >> 8) +
+                    16);
+                luma1[x] = to_byte(
+                    ((matrix.luma_r * r10 + matrix.luma_g * g10 + matrix.luma_b * b10 + 128) >> 8) +
+                    16);
+                luma1[x + 1] = to_byte(
+                    ((matrix.luma_r * r11 + matrix.luma_g * g11 + matrix.luma_b * b11 + 128) >> 8) +
+                    16);
+
+                const int b = (b00 + b01 + b10 + b11) / 4;
+                const int g = (g00 + g01 + g10 + g11) / 4;
+                const int r = (r00 + r01 + r10 + r11) / 4;
+                const std::size_t offset = static_cast<std::size_t>(y / 2) * w + x;
+                uv_plane[offset] =
+                    to_byte(((matrix.u_r * r + matrix.u_g * g + matrix.u_b * b + 128) >> 8) + 128);
+                uv_plane[offset + 1] =
+                    to_byte(((matrix.v_r * r + matrix.v_g * g + matrix.v_b * b + 128) >> 8) + 128);
+            }
+        }
+    };
+    // 1080p 一帧的转换量已经值得并行; 主线程也分一段, 省一次线程创建。
+    const int workers = std::clamp(h / 240, 1, 4);
+    if (workers <= 1) {
+        convert_range(0, h);
+        return;
+    }
+    const int rows = ((h + workers - 1) / workers + 1) & ~1;
+    std::vector<std::thread> threads;
+    threads.reserve(static_cast<std::size_t>(workers - 1));
+    for (int begin = 0; begin < h; begin += rows) {
+        const int end = std::min(h, begin + rows);
+        if (begin == 0) {
+            convert_range(begin, end);
+        } else {
+            threads.emplace_back(convert_range, begin, end);
+        }
+    }
+    for (auto& thread : threads) {
+        thread.join();
+    }
+}
+
 struct MfEncoder::Impl {
     ComPtr<IMFSinkWriter> writer;
     DWORD video_stream = 0;
@@ -143,9 +221,102 @@ struct MfEncoder::Impl {
     bool started = false;
     bool mf_started = false;
     bool use_nv12 = false;
-    std::vector<std::uint8_t> nv12;
     YuvMatrix matrix = kBt709;
     EncoderSettings settings;
+
+    /// 编码线程的队列深度。渲染线程只把一帧拷进队列就返回, 颜色转换与写样本都在
+    /// 编码线程上做; 有界 + 满时阻塞, 峰值内存仍由 sink writer 的节流兜住。
+    ///
+    /// 试过 4K 降到 2 帧: 峰值内存没有可测变化 (413 → 412 MB), 吞吐反而略慢,
+    /// 所以保持固定 3 帧。
+    static constexpr std::size_t kQueueDepth = 3;
+
+    struct Job {
+        bool video = true;
+        std::uint64_t frame_index = 0;
+        std::vector<std::uint8_t> bgra;
+        std::vector<std::int16_t> pcm;
+        std::uint64_t first_frame = 0;
+    };
+
+    std::thread worker;
+    std::mutex mutex;
+    std::condition_variable has_work;
+    std::condition_variable has_room;
+    std::deque<Job> queue;
+    bool stopping = false;
+    bool worker_exited = false;
+    std::string worker_error;
+
+    /// 队列有空位时返回; 编码线程已经出错时立刻带着原始错误返回。
+    bool wait_for_room(std::string& error) {
+        std::unique_lock lock(mutex);
+        has_room.wait(lock, [&] { return worker_exited || queue.size() < kQueueDepth; });
+        if (worker_exited) {
+            error = worker_error.empty() ? "编码线程已退出" : worker_error;
+            return false;
+        }
+        return true;
+    }
+
+    void push(Job job) {
+        {
+            std::lock_guard lock(mutex);
+            queue.push_back(std::move(job));
+        }
+        has_work.notify_one();
+    }
+
+    /// 编码线程入口: MF 的样本/写入虽然不要求固定在某个线程, 但线程用到 COM 时要自己
+    /// `CoInitializeEx` (sink writer 的编码器 MFT 可能在本线程投递事件)。
+    void run() {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        worker_main();
+        if (SUCCEEDED(com)) {
+            CoUninitialize();
+        }
+    }
+
+    /// 编码线程: 按入队顺序转换并写样本。音视频共用一条队列, 交织顺序与入队顺序一致
+    /// (MP4 muxer 要按时间戳交织, 见 `export.cpp` 的 `write_audio_until`)。
+    void worker_main() {
+        for (;;) {
+            Job job;
+            {
+                std::unique_lock lock(mutex);
+                has_work.wait(lock, [&] { return stopping || !queue.empty(); });
+                if (queue.empty()) {
+                    return;
+                }
+                job = std::move(queue.front());
+                queue.pop_front();
+            }
+            has_room.notify_one();
+            std::string error;
+            if (encode_job(job, error)) {
+                continue;
+            }
+            std::lock_guard lock(mutex);
+            worker_error = error;
+            worker_exited = true;
+            has_room.notify_all();
+            return;
+        }
+    }
+
+    void stop_worker() {
+        if (!worker.joinable()) {
+            return;
+        }
+        {
+            std::lock_guard lock(mutex);
+            stopping = true;
+        }
+        has_work.notify_one();
+        worker.join();
+    }
+
+    bool encode_job(const Job& job, std::string& error);
 
     /// 码率控制、关键帧间隔与色彩元数据都走编码器 MFT 的 `ICodecAPI`。
     /// 必须在 `BeginWriting` 之前调用: 编解码器属性在开始写样本后不再生效。
@@ -162,6 +333,11 @@ struct MfEncoder::Impl {
 
         // 码率: CBR + 平均码率。原先只写 MF_MT_AVG_BITRATE, 实际用哪种码控取决于
         // 编码器 MFT 的默认值(硬编码器可能是 VBR), 产物大小不可预测。
+        //
+        // 已知问题: 这颗 AMD 硬件 MFT 的码控按 30fps 折算每帧预算, 60fps 时输出码率
+        // 正好是目标的 2 倍 (1080p60@16Mbps → 32Mbps)。试过 `AVEncVideoOutputFrameRate`
+        // (VT_UI4/VT_UI8)、`AVEncCommonMeanBitRateInterval`、`AVEncCommonMaxBitRate`,
+        // 该 MFT 要么拒绝、要么忽略, 暂时只能如实记录在日志/文档里。
         settings.constant_bitrate =
             set_codec_uint32(codec.Get(), CODECAPI_AVEncCommonRateControlMode,
                              eAVEncCommonRateControlMode_CBR) &&
@@ -395,6 +571,7 @@ bool MfEncoder::init(const std::filesystem::path& output, std::uint32_t width, s
         return false;
     }
     impl_->detect_encoder();
+    impl_->worker = std::thread([state = impl_.get()] { state->run(); });
     impl_->started = true;
     return true;
 }
@@ -435,116 +612,17 @@ bool MfEncoder::write_video(std::uint64_t frame_index, const std::vector<std::ui
         error = "视频帧像素不足";
         return false;
     }
-
-    // BGRA -> NV12 (BT.709 或 BT.601, 有限范围): sink writer 排队 1.5 字节/像素而不是
-    // 4 字节/像素, 长片峰值内存约降到 37%, 同时省掉 MF 自带的颜色转换 MFT。
-    const std::uint8_t* source = bgra.data();
-    std::size_t bytes = pixels * 4;
-    if (impl_->use_nv12) {
-        impl_->nv12.resize(pixels * 3 / 2);
-        const YuvMatrix& matrix = impl_->matrix;
-        const auto width = static_cast<int>(impl_->width);
-        const auto height = static_cast<int>(impl_->height);
-        std::uint8_t* y_plane = impl_->nv12.data();
-        std::uint8_t* uv_plane = y_plane + pixels;
-        const auto convert_range = [&](int begin, int end) {
-            for (int y = begin; y + 1 < end; y += 2) {
-                const std::uint8_t* row0 = bgra.data() + static_cast<std::size_t>(y) * width * 4;
-                const std::uint8_t* row1 = row0 + static_cast<std::size_t>(width) * 4;
-                std::uint8_t* luma0 = y_plane + static_cast<std::size_t>(y) * width;
-                std::uint8_t* luma1 = luma0 + width;
-                for (int x = 0; x + 1 < width; x += 2) {
-                    const int b00 = row0[x * 4 + 0];
-                    const int g00 = row0[x * 4 + 1];
-                    const int r00 = row0[x * 4 + 2];
-                    const int b01 = row0[x * 4 + 4];
-                    const int g01 = row0[x * 4 + 5];
-                    const int r01 = row0[x * 4 + 6];
-                    const int b10 = row1[x * 4 + 0];
-                    const int g10 = row1[x * 4 + 1];
-                    const int r10 = row1[x * 4 + 2];
-                    const int b11 = row1[x * 4 + 4];
-                    const int g11 = row1[x * 4 + 5];
-                    const int r11 = row1[x * 4 + 6];
-                    const auto to_byte = [](int value) {
-                        return static_cast<std::uint8_t>(std::clamp(value, 0, 255));
-                    };
-                    luma0[x] = to_byte(
-                        ((matrix.luma_r * r00 + matrix.luma_g * g00 + matrix.luma_b * b00 + 128) >>
-                         8) +
-                        16);
-                    luma0[x + 1] = to_byte(
-                        ((matrix.luma_r * r01 + matrix.luma_g * g01 + matrix.luma_b * b01 + 128) >>
-                         8) +
-                        16);
-                    luma1[x] = to_byte(
-                        ((matrix.luma_r * r10 + matrix.luma_g * g10 + matrix.luma_b * b10 + 128) >>
-                         8) +
-                        16);
-                    luma1[x + 1] = to_byte(
-                        ((matrix.luma_r * r11 + matrix.luma_g * g11 + matrix.luma_b * b11 + 128) >>
-                         8) +
-                        16);
-
-                    const int b = (b00 + b01 + b10 + b11) / 4;
-                    const int g = (g00 + g01 + g10 + g11) / 4;
-                    const int r = (r00 + r01 + r10 + r11) / 4;
-                    const std::size_t offset = static_cast<std::size_t>(y / 2) * width + x;
-                    uv_plane[offset] = to_byte(
-                        ((matrix.u_r * r + matrix.u_g * g + matrix.u_b * b + 128) >> 8) + 128);
-                    uv_plane[offset + 1] = to_byte(
-                        ((matrix.v_r * r + matrix.v_g * g + matrix.v_b * b + 128) >> 8) + 128);
-                }
-            }
-        };
-        const int workers = std::clamp(height / 240, 1, 4);
-        if (workers <= 1) {
-            convert_range(0, height);
-        } else {
-            const int rows = ((height + workers - 1) / workers + 1) & ~1;
-            std::vector<std::thread> threads;
-            for (int begin = 0; begin < height; begin += rows) {
-                const int end = std::min(height, begin + rows);
-                if (begin == 0) {
-                    convert_range(begin, end);
-                } else {
-                    threads.emplace_back(convert_range, begin, end);
-                }
-            }
-            for (auto& thread : threads) {
-                thread.join();
-            }
-        }
-
-        source = impl_->nv12.data();
-        bytes = impl_->nv12.size();
-    }
-
-    ComPtr<IMFMediaBuffer> buffer;
-    if (!check(MFCreateMemoryBuffer(static_cast<DWORD>(bytes), &buffer), "MFCreateMemoryBuffer",
-               error)) {
+    // 只做一次拷贝就返回: 颜色转换 (1080p 约 1ms) 与 WriteSample 都在编码线程上做,
+    // 与下一帧的构建重叠。队列满时在这里阻塞, 峰值内存由队列深度决定。
+    if (!impl_->wait_for_room(error)) {
         return false;
     }
-    BYTE* destination = nullptr;
-    if (!check(buffer->Lock(&destination, nullptr, nullptr), "Lock(video)", error)) {
-        return false;
-    }
-    std::memcpy(destination, source, bytes);
-    buffer->Unlock();
-    buffer->SetCurrentLength(static_cast<DWORD>(bytes));
-
-    ComPtr<IMFSample> sample;
-    if (!check(MFCreateSample(&sample), "MFCreateSample(video)", error)) {
-        return false;
-    }
-    sample->AddBuffer(buffer.Get());
-    const LONGLONG time =
-        static_cast<LONGLONG>(frame_index) * 10'000'000 * impl_->fps_den / impl_->fps_num;
-    const LONGLONG duration = 10'000'000 * impl_->fps_den / impl_->fps_num;
-    sample->SetSampleTime(time);
-    sample->SetSampleDuration(duration);
-    return check(impl_->writer->WriteSample(impl_->video_stream, sample.Get()),
-                 "WriteSample(video)", error);
+    Impl::Job job;
+    job.video = true;
+    job.frame_index = frame_index;
+    job.bgra.assign(bgra.begin(), bgra.end());
+    impl_->push(std::move(job));
+    return true;
 }
 
 bool MfEncoder::write_audio(std::uint64_t first_frame, const std::vector<std::int16_t>& pcm,
@@ -552,7 +630,55 @@ bool MfEncoder::write_audio(std::uint64_t first_frame, const std::vector<std::in
     if (!impl_->has_audio) {
         return true;
     }
-    const std::size_t total_frames = pcm.size() / kChannels;
+    if (!impl_->wait_for_room(error)) {
+        return false;
+    }
+    Impl::Job job;
+    job.video = false;
+    job.first_frame = first_frame;
+    job.pcm = pcm;
+    impl_->push(std::move(job));
+    return true;
+}
+
+bool MfEncoder::Impl::encode_job(const Job& job, std::string& error) {
+    if (job.video) {
+        const std::size_t pixels = static_cast<std::size_t>(width) * height;
+        // BGRA -> NV12 (BT.709 或 BT.601, 有限范围) 直接写进 MF 的缓冲区: sink writer 排队
+        // 1.5 字节/像素而不是 4 字节/像素, 长片峰值内存约降到 37%, 同时省掉 MF 自带的
+        // 颜色转换 MFT。中间也不再经过整帧 NV12 —— 1080p 每帧少拷 3.1 MB, 4K 少拷 12.4 MB。
+        const std::size_t bytes = use_nv12 ? pixels * 3 / 2 : pixels * 4;
+        ComPtr<IMFMediaBuffer> buffer;
+        if (!check(MFCreateMemoryBuffer(static_cast<DWORD>(bytes), &buffer), "MFCreateMemoryBuffer",
+                   error)) {
+            return false;
+        }
+        BYTE* destination = nullptr;
+        if (!check(buffer->Lock(&destination, nullptr, nullptr), "Lock(video)", error)) {
+            return false;
+        }
+        if (use_nv12) {
+            convert_bgra_to_nv12(job.bgra.data(), width, height, matrix.bt709, destination);
+        } else {
+            std::memcpy(destination, job.bgra.data(), bytes);
+        }
+        buffer->Unlock();
+        buffer->SetCurrentLength(static_cast<DWORD>(bytes));
+
+        ComPtr<IMFSample> sample;
+        if (!check(MFCreateSample(&sample), "MFCreateSample(video)", error)) {
+            return false;
+        }
+        sample->AddBuffer(buffer.Get());
+        const LONGLONG time =
+            static_cast<LONGLONG>(job.frame_index) * 10'000'000 * fps_den / fps_num;
+        const LONGLONG duration = 10'000'000 * fps_den / fps_num;
+        sample->SetSampleTime(time);
+        sample->SetSampleDuration(duration);
+        return check(writer->WriteSample(video_stream, sample.Get()), "WriteSample(video)", error);
+    }
+
+    const std::size_t total_frames = job.pcm.size() / kChannels;
     for (std::size_t offset = 0; offset < total_frames; offset += kAudioFramesPerChunk) {
         const std::size_t frames =
             std::min<std::size_t>(kAudioFramesPerChunk, total_frames - offset);
@@ -565,7 +691,7 @@ bool MfEncoder::write_audio(std::uint64_t first_frame, const std::vector<std::in
         if (!check(buffer->Lock(&destination, nullptr, nullptr), "Lock(audio)", error)) {
             return false;
         }
-        std::memcpy(destination, pcm.data() + offset * kChannels, bytes);
+        std::memcpy(destination, job.pcm.data() + offset * kChannels, bytes);
         buffer->Unlock();
         buffer->SetCurrentLength(bytes);
 
@@ -574,11 +700,10 @@ bool MfEncoder::write_audio(std::uint64_t first_frame, const std::vector<std::in
             return false;
         }
         sample->AddBuffer(buffer.Get());
-        const auto frame_position = static_cast<LONGLONG>(first_frame + offset);
+        const auto frame_position = static_cast<LONGLONG>(job.first_frame + offset);
         sample->SetSampleTime(frame_position * 10'000'000 / kSampleRate);
         sample->SetSampleDuration(static_cast<LONGLONG>(frames) * 10'000'000 / kSampleRate);
-        if (!check(impl_->writer->WriteSample(impl_->audio_stream, sample.Get()),
-                   "WriteSample(audio)", error)) {
+        if (!check(writer->WriteSample(audio_stream, sample.Get()), "WriteSample(audio)", error)) {
             return false;
         }
     }
@@ -590,12 +715,24 @@ bool MfEncoder::finish(std::string& error) {
         return true;
     }
     impl_->started = false;
+    // 先把队列里剩下的样本写完再封装: 中途丢帧会让产物时长变短。
+    impl_->stop_worker();
+    std::string worker_error;
+    {
+        std::lock_guard lock(impl_->mutex);
+        worker_error = impl_->worker_error;
+        impl_->queue.clear();
+    }
     if (!check(impl_->writer->Finalize(), "Finalize", error)) {
         return false;
     }
     impl_->writer.Reset();
     MFShutdown();
     impl_->mf_started = false;
+    if (!worker_error.empty()) {
+        error = worker_error;
+        return false;
+    }
     return true;
 }
 

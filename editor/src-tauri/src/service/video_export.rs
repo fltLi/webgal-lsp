@@ -16,7 +16,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use webgal_video_export::api::{build_plan, route_preview, ExportOptions};
-use webgal_video_export::project::Project;
+use webgal_video_export::project::list_scenes;
 use webgal_video_export::render::{
     from_plan, render, Callbacks, Encoder, FxaaMode, Preview, Progress, RenderOptions,
 };
@@ -104,6 +104,49 @@ pub struct VideoExportWarning {
     pub line: Option<usize>,
 }
 
+/// 导出失败的**结构化**错误。
+///
+/// 前端以前靠 `message.includes('已取消')` 判断取消, 文案一改就失效; 现在把
+/// 机器可读的 `code` 单独带出来, `message` 只负责给人看。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoExportError {
+    /// `cancelled` / `busy` / `invalid_project` / `plan_failed` / `plan_incomplete` /
+    /// `invalid_argument` / `export_failed` / `internal`。
+    pub code: String,
+    pub message: String,
+}
+
+impl VideoExportError {
+    fn new(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            code: code.to_owned(),
+            message: message.into(),
+        }
+    }
+}
+
+impl From<String> for VideoExportError {
+    fn from(message: String) -> Self {
+        Self::new("export_failed", message)
+    }
+}
+
+/// 开始导出前的预检结果: 只编译计划, 不渲染。
+///
+/// 用来在设置页就显示"预计多长、多大、哪些演出不会完全生效", 而不是等用户点下导出
+/// 之后才发现路线没走完。计划编译在 M2-8 之后是毫秒级, 所以可以随参数改动反复跑。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoExportPreflight {
+    /// 计划时长 (秒)。
+    pub duration_seconds: f64,
+    /// 预计产物字节数 (按码率与时长估算; 仅音频时按 WAV 的 48kHz/16bit/双声道算)。
+    pub estimated_bytes: u64,
+    /// 编译期警告; 与导出开始时推给前端的是同一批。
+    pub warnings: Vec<VideoExportWarning>,
+}
+
 impl From<&webgal_video_export::plan::Warning> for VideoExportWarning {
     fn from(warning: &webgal_video_export::plan::Warning) -> Self {
         Self {
@@ -162,9 +205,31 @@ pub fn video_export_status() -> VideoExportStatus {
     status()
 }
 
-/// 导入用户自备的 Cubism Core DLL, 或从 SDK ZIP 中检测并提取 Windows x64 版本。
+/// 导出日志的固定路径。
+///
+/// 日志文件名保持不变（每次导出覆盖当前文件），历史见同目录的 `.1`..`.3`；
+/// 失败页用它打开日志，避免前端硬编码 `%APPDATA%` 结构。
 #[tauri::command]
-pub fn import_cubism_core(source: String) -> Result<VideoExportStatus, String> {
+pub fn video_export_log_path() -> Option<String> {
+    app_data_dir().map(|dir| {
+        dir.join("logs")
+            .join("video-export.log")
+            .to_string_lossy()
+            .into_owned()
+    })
+}
+
+/// 导入用户自备的 Cubism Core DLL, 或从 SDK ZIP 中检测并提取 Windows x64 版本。
+///
+/// ZIP 可能有几十 MB，放到阻塞线程池里，避免占住 Tauri 的 IPC 线程。
+#[tauri::command]
+pub async fn import_cubism_core(source: String) -> Result<VideoExportStatus, String> {
+    tokio::task::spawn_blocking(move || import_cubism_core_blocking(source))
+        .await
+        .map_err(|error| format!("导入 Live2D 核心失败: {error}"))?
+}
+
+fn import_cubism_core_blocking(source: String) -> Result<VideoExportStatus, String> {
     let source = PathBuf::from(source);
     let bytes = if source
         .extension()
@@ -329,6 +394,18 @@ mod tests {
         assert_eq!(super::base64(b"foo"), "Zm9v");
         assert_eq!(super::base64(b"foobar"), "Zm9vYmFy");
     }
+
+    #[test]
+    fn preflight_estimate_uses_the_configured_bitrate_and_audio() {
+        // 8000 kbps = 1_000_000 字节/秒; 带音轨时再加 AAC 的 24_000 字节/秒。
+        assert_eq!(super::estimate_bytes(false, 0, false, 1.0), 1_000_000);
+        assert_eq!(super::estimate_bytes(false, 0, true, 1.0), 1_024_000);
+        assert_eq!(super::estimate_bytes(false, 16_000, false, 2.0), 4_000_000);
+        // 仅音频是 WAV: 48 kHz × 2 声道 × 16 bit = 192_000 字节/秒。
+        assert_eq!(super::estimate_bytes(true, 8_000, true, 1.0), 192_000);
+        // 时长为 0 时不该报错, 也不该出现负数。
+        assert_eq!(super::estimate_bytes(false, 0, true, 0.0), 0);
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -341,23 +418,32 @@ pub struct VideoProjectInfo {
     pub stage_height: u32,
 }
 
+/// 打开导出对话框时调用：只扫描场景目录与 `config.txt`，不解析脚本。
+///
+/// 以前这里用 `Project::open`，500 个场景的项目要读并解析全部脚本（约 0.6 s），
+/// 而且同步 command 会占住 IPC 线程。现在只列目录，并放到阻塞线程池。
 #[tauri::command]
-pub fn video_project_info(project_path: String) -> Result<VideoProjectInfo, String> {
-    let project = Project::open(Path::new(&project_path)).map_err(|error| error.to_string())?;
-    let mut scenes: Vec<String> = project.scenes().map(|(name, _)| name.to_owned()).collect();
-    scenes.sort();
-    let (stage_width, stage_height) = project.stage_size();
-    Ok(VideoProjectInfo {
-        start_scene: scenes
+pub async fn video_project_info(project_path: String) -> Result<VideoProjectInfo, String> {
+    tokio::task::spawn_blocking(move || {
+        let listing = list_scenes(Path::new(&project_path)).map_err(|error| error.to_string())?;
+        let mut scenes = listing.scenes;
+        scenes.sort();
+        let start_scene = scenes
             .iter()
-            .find(|name| *name == "start.txt")
+            .find(|name| name.as_str() == "start.txt")
             .cloned()
             .or_else(|| scenes.first().cloned())
-            .unwrap_or_else(|| "start.txt".to_owned()),
-        scenes,
-        stage_width,
-        stage_height,
+            .unwrap_or_else(|| "start.txt".to_owned());
+        let (stage_width, stage_height) = listing.stage_size;
+        Ok(VideoProjectInfo {
+            scenes,
+            start_scene,
+            stage_width,
+            stage_height,
+        })
     })
+    .await
+    .map_err(|error| format!("扫描项目场景失败: {error}"))?
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -387,32 +473,34 @@ pub struct VideoExportOptions {
 }
 
 #[tauri::command]
-pub fn video_route_preview(
+pub async fn video_route_preview(
     project_path: String,
     start_scene: String,
     selected: std::collections::BTreeMap<String, usize>,
 ) -> Result<webgal_video_export::api::RoutePreview, String> {
-    route_preview(Path::new(&project_path), &start_scene, &selected)
-        .map_err(|error| error.to_string())
+    tokio::task::spawn_blocking(move || {
+        route_preview(Path::new(&project_path), &start_scene, &selected)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| format!("预览路线失败: {error}"))?
 }
 
-#[tauri::command]
-pub async fn export_video(
-    app: AppHandle,
-    state: State<'_, Arc<VideoExportState>>,
-    project_path: String,
-    output_path: String,
+/// 前端选项 → 导出配置。导出与预检共用同一份映射, 避免两边口径漂移。
+struct ExportSetup {
+    options: ExportOptions,
+    encoder: EncoderChoice,
+    bitrate_kbps: u32,
+    audio_only: bool,
+    fxaa: FxaaMode,
+}
+
+fn build_export_options(
+    project: &Path,
     start_scene: Option<String>,
     options: Option<VideoExportOptions>,
-) -> Result<VideoExportResult, String> {
-    let project = PathBuf::from(&project_path);
-    if !project.join("game").is_dir() {
-        return Err(format!("不是 WebGAL 项目（缺少 game/）: {project_path}"));
-    }
-    let output = PathBuf::from(&output_path);
-    ensure_parent(&output)?;
-
-    let mut export_options = ExportOptions::new(&project);
+) -> ExportSetup {
+    let mut export_options = ExportOptions::new(project);
     export_options.start_scene = start_scene.filter(|scene| !scene.trim().is_empty());
     let mut encoder = EncoderChoice::Auto;
     let mut bitrate_kbps = 0;
@@ -488,6 +576,105 @@ pub async fn export_video(
         }
     }
 
+    ExportSetup {
+        options: export_options,
+        encoder,
+        bitrate_kbps,
+        audio_only,
+        fxaa,
+    }
+}
+
+/// 没有显式码率时渲染器用 8000 kbps (`kDefaultBitrateKbps`); 预检的估算要跟它一致。
+const DEFAULT_BITRATE_KBPS: u32 = 8000;
+/// MP4 音轨的 AAC 目标码率 (字节/秒 × 8 = 192 kbps, 见 `mf_encoder.cpp`)。
+const AAC_BYTES_PER_SECOND: f64 = 24_000.0;
+/// 仅音频时是 WAV: 48 kHz × 16 bit × 双声道。
+const WAV_BYTES_PER_SECOND: f64 = 48_000.0 * 2.0 * 2.0;
+
+/// 预计产物字节数: 视频按目标码率, 音频按 AAC 192 kbps; 仅音频时按 WAV 的
+/// 48 kHz / 16 bit / 双声道。估算只用于设置页展示, 不参与任何实际编码决策。
+fn estimate_bytes(audio_only: bool, bitrate_kbps: u32, include_audio: bool, seconds: f64) -> u64 {
+    if audio_only {
+        return (WAV_BYTES_PER_SECOND * seconds) as u64;
+    }
+    let kbps = if bitrate_kbps == 0 {
+        DEFAULT_BITRATE_KBPS
+    } else {
+        bitrate_kbps
+    };
+    let video_bytes = f64::from(kbps) * 1000.0 / 8.0 * seconds;
+    let audio_bytes = if include_audio {
+        AAC_BYTES_PER_SECOND * seconds
+    } else {
+        0.0
+    };
+    (video_bytes + audio_bytes) as u64
+}
+
+/// 预检: 只编译计划, 返回时长、体积估算与编译期警告。
+#[tauri::command]
+pub async fn video_export_preflight(
+    project_path: String,
+    start_scene: Option<String>,
+    options: Option<VideoExportOptions>,
+) -> Result<VideoExportPreflight, VideoExportError> {
+    tokio::task::spawn_blocking(move || {
+        let project = PathBuf::from(&project_path);
+        if !project.join("game").is_dir() {
+            return Err(VideoExportError::new(
+                "invalid_project",
+                format!("不是 WebGAL 项目（缺少 game/）: {project_path}"),
+            ));
+        }
+        let setup = build_export_options(&project, start_scene, options);
+        let plan = build_plan(&setup.options)
+            .map_err(|error| VideoExportError::new("plan_failed", error.to_string()))?;
+        let duration_seconds = plan.meta.duration_us as f64 / 1_000_000.0;
+        let estimated_bytes = estimate_bytes(
+            setup.audio_only,
+            setup.bitrate_kbps,
+            setup.options.config.include_audio,
+            duration_seconds,
+        );
+        Ok(VideoExportPreflight {
+            duration_seconds,
+            estimated_bytes,
+            warnings: plan.warnings.iter().map(Into::into).collect(),
+        })
+    })
+    .await
+    .map_err(|error| VideoExportError::new("internal", format!("预检失败: {error}")))?
+}
+
+#[tauri::command]
+pub async fn export_video(
+    app: AppHandle,
+    state: State<'_, Arc<VideoExportState>>,
+    project_path: String,
+    output_path: String,
+    start_scene: Option<String>,
+    options: Option<VideoExportOptions>,
+) -> Result<VideoExportResult, VideoExportError> {
+    let project = PathBuf::from(&project_path);
+    if !project.join("game").is_dir() {
+        return Err(VideoExportError::new(
+            "invalid_project",
+            format!("不是 WebGAL 项目（缺少 game/）: {project_path}"),
+        ));
+    }
+    let output = PathBuf::from(&output_path);
+    ensure_parent(&output)?;
+
+    let setup = build_export_options(&project, start_scene, options);
+    let (export_options, encoder, bitrate_kbps, audio_only, fxaa) = (
+        setup.options,
+        setup.encoder,
+        setup.bitrate_kbps,
+        setup.audio_only,
+        setup.fxaa,
+    );
+
     let log_path = app_data_dir().map(|dir| dir.join("logs").join("video-export.log"));
     let cancel = Arc::new(AtomicBool::new(false));
     {
@@ -496,7 +683,7 @@ pub async fn export_video(
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if slot.is_some() {
-            return Err("已有视频导出任务在运行".to_owned());
+            return Err(VideoExportError::new("busy", "已有视频导出任务在运行"));
         }
         *slot = Some(cancel.clone());
     }
@@ -516,7 +703,7 @@ pub async fn export_video(
 
     tokio::task::spawn_blocking(move || job.run())
         .await
-        .map_err(|error| format!("导出任务异常: {error}"))?
+        .map_err(|error| VideoExportError::new("internal", format!("导出任务异常: {error}")))?
 }
 
 /// 导出结束（成功、失败、取消或 panic）时清空当前任务槽。
@@ -583,8 +770,27 @@ struct RenderJob {
 }
 
 impl RenderJob {
-    fn run(self) -> Result<VideoExportResult, String> {
-        let plan = build_plan(&self.options).map_err(|error| error.to_string())?;
+    /// 推一条阶段进度；没有窗口（测试/无界面）时忽略。
+    fn emit_progress(&self, phase: &str, current: u64, total: u64, fps: f64) {
+        if let Some(app) = &self.app {
+            let _ = app.emit(
+                "video-export:progress",
+                ProgressPayload {
+                    phase: phase.to_owned(),
+                    current,
+                    total,
+                    fps,
+                },
+            );
+        }
+    }
+
+    fn run(self) -> Result<VideoExportResult, VideoExportError> {
+        // 计划编译可能解析整个项目（大项目数百毫秒）；先报一个阶段，别让界面停在 0%。
+        self.emit_progress("plan", 0, 1, 0.0);
+        let plan = build_plan(&self.options)
+            .map_err(|error| VideoExportError::new("plan_failed", error.to_string()))?;
+        self.emit_progress("plan", 1, 1, 0.0);
         let warnings: Vec<VideoExportWarning> = plan.warnings.iter().map(Into::into).collect();
         // 在开始渲染之前推给前端: 这些是"本片有些演出不会完全生效", 属于提示不是错误。
         if !warnings.is_empty() {
@@ -625,8 +831,12 @@ impl RenderJob {
     }
 }
 
-fn export_plan(plan: &webgal_video_export::plan::Plan, job: &RenderJob) -> Result<(), String> {
-    let builder = from_plan(plan).map_err(|error| error.to_string())?;
+fn export_plan(
+    plan: &webgal_video_export::plan::Plan,
+    job: &RenderJob,
+) -> Result<(), VideoExportError> {
+    let builder =
+        from_plan(plan).map_err(|error| VideoExportError::new("plan_failed", error.to_string()))?;
     let mut options = RenderOptions::new(&job.output);
     options.encoder = match job.encoder {
         EncoderChoice::Auto => Encoder::Auto,
@@ -689,5 +899,14 @@ fn export_plan(plan: &webgal_video_export::plan::Plan, job: &RenderJob) -> Resul
         encoder: Some(&encoder),
         cancel: job.cancel.as_deref(),
     };
-    render(&builder, &options, callbacks).map_err(|error| error.to_string())
+    render(&builder, &options, callbacks).map_err(|error| {
+        // 取消是用户主动行为, 单独给一个 code; 前端据此退回表单而不是显示失败页。
+        let code = match error.status() {
+            webgal_video_export::render::Status::Cancelled => "cancelled",
+            webgal_video_export::render::Status::PlanIncomplete => "plan_incomplete",
+            webgal_video_export::render::Status::InvalidArgument => "invalid_argument",
+            _ => "export_failed",
+        };
+        VideoExportError::new(code, error.to_string())
+    })
 }

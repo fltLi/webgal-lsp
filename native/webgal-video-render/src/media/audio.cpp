@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <string_view>
 
 #define DR_WAV_IMPLEMENTATION
@@ -29,6 +30,8 @@ namespace {
 constexpr std::uint32_t kSampleRate = 48000;
 constexpr std::uint32_t kChannels = 2;
 constexpr std::uint32_t kMixChunkFrames = 48000;
+/// 每个事件一次解码的源采样帧数；只需要覆盖「当前帧 + 下一帧」的插值，越大 seek 越少。
+constexpr std::uint32_t kDecodeBlockFrames = 8192;
 
 std::string extension_of(const std::filesystem::path& path) {
     auto extension = path.extension().string();
@@ -37,40 +40,9 @@ std::string extension_of(const std::filesystem::path& path) {
     return extension;
 }
 
-bool resample_to_48k(const AudioClip& source, AudioClip& result, std::string& error) {
-    result = {};
-    result.sample_rate = kSampleRate;
-    result.channels = kChannels;
-    if (source.frames == 0 || source.channels == 0 || source.sample_rate == 0) {
-        return true;
-    }
-    if (source.frames > std::numeric_limits<std::uint64_t>::max() / kSampleRate) {
-        error = "音频过长，无法重采样";
-        return false;
-    }
-    result.frames = source.frames * kSampleRate / source.sample_rate;
-    if (result.frames > std::numeric_limits<std::size_t>::max() / kChannels) {
-        error = "音频过长，无法分配重采样缓冲";
-        return false;
-    }
-    result.samples.resize(static_cast<std::size_t>(result.frames) * kChannels);
-
-    for (std::uint64_t frame = 0; frame < result.frames; ++frame) {
-        const double position = static_cast<double>(frame) * source.sample_rate / kSampleRate;
-        const auto index = static_cast<std::uint64_t>(position);
-        const auto next = std::min(index + 1, source.frames - 1);
-        const float fraction = static_cast<float>(position - static_cast<double>(index));
-        for (std::uint32_t channel = 0; channel < kChannels; ++channel) {
-            const auto source_channel = std::min(channel, source.channels - 1);
-            const float first =
-                source.samples[static_cast<std::size_t>(index) * source.channels + source_channel];
-            const float second =
-                source.samples[static_cast<std::size_t>(next) * source.channels + source_channel];
-            result.samples[static_cast<std::size_t>(frame) * kChannels + channel] =
-                first + (second - first) * fraction;
-        }
-    }
-    return true;
+bool is_video_container(const std::string& extension) {
+    return extension == ".mp4" || extension == ".m4v" || extension == ".mov" ||
+           extension == ".webm" || extension == ".mkv" || extension == ".avi";
 }
 
 std::filesystem::path resolve_event_path(const job::Plan& plan, const std::string& path) {
@@ -81,200 +53,285 @@ std::filesystem::path resolve_event_path(const job::Plan& plan, const std::strin
     return result;
 }
 
+/// 一个音频文件的顺序解码器。
+///
+/// 只支持「从当前位置往后读」与「seek 到某帧」；MP3/OGG 的 seek 在回调里可能很贵，
+/// 但 `ClipStream` 只在打开与循环回到开头时用，正常运行不会反复 seek。
+class ClipDecoder {
+  public:
+    enum class Kind { None, Wav, Mp3, Flac, Ogg, Memory };
+
+    ~ClipDecoder() {
+        close();
+    }
+
+    ClipDecoder(const ClipDecoder&) = delete;
+    ClipDecoder& operator=(const ClipDecoder&) = delete;
+    ClipDecoder() = default;
+
+    /// 打开文件并读取元数据（不整段解码）。
+    bool open(const std::filesystem::path& path, std::string& error) {
+        close();
+        const auto extension = extension_of(path);
+        if (extension == ".wav") {
+            if (drwav_init_file_w(&wav_, path.wstring().c_str(), nullptr) == 0) {
+                error = "无法解码 WAV: " + to_utf8(path);
+                return false;
+            }
+            kind_ = Kind::Wav;
+            sample_rate_ = wav_.sampleRate;
+            channels_ = wav_.channels;
+            frames_ = wav_.totalPCMFrameCount;
+        } else if (extension == ".mp3") {
+            if (drmp3_init_file_w(&mp3_, path.wstring().c_str(), nullptr) == 0) {
+                error = "无法解码 MP3: " + to_utf8(path);
+                return false;
+            }
+            kind_ = Kind::Mp3;
+            sample_rate_ = mp3_.sampleRate;
+            channels_ = mp3_.channels;
+            frames_ = drmp3_get_pcm_frame_count(&mp3_);
+        } else if (extension == ".flac") {
+            flac_ = drflac_open_file_w(path.wstring().c_str(), nullptr);
+            if (flac_ == nullptr) {
+                error = "无法解码 FLAC: " + to_utf8(path);
+                return false;
+            }
+            kind_ = Kind::Flac;
+            sample_rate_ = flac_->sampleRate;
+            channels_ = flac_->channels;
+            frames_ = flac_->totalPCMFrameCount;
+        } else if (extension == ".ogg") {
+            // stb_vorbis 没有宽字符入口；整文件读进内存（压缩数据，通常只有几 MB）。
+            std::ifstream input(path, std::ios::binary | std::ios::ate);
+            if (!input) {
+                error = "无法读取 OGG: " + to_utf8(path);
+                return false;
+            }
+            const auto size = input.tellg();
+            if (size <= 0 || static_cast<std::uint64_t>(size) > std::numeric_limits<int>::max()) {
+                error = "OGG 文件大小无效: " + to_utf8(path);
+                return false;
+            }
+            ogg_data_.resize(static_cast<std::size_t>(size));
+            input.seekg(0);
+            input.read(reinterpret_cast<char*>(ogg_data_.data()),
+                       static_cast<std::streamsize>(ogg_data_.size()));
+            if (!input) {
+                error = "读取 OGG 失败: " + to_utf8(path);
+                return false;
+            }
+            int vorbis_error = 0;
+            vorbis_ = stb_vorbis_open_memory(ogg_data_.data(), static_cast<int>(ogg_data_.size()),
+                                             &vorbis_error, nullptr);
+            if (vorbis_ == nullptr) {
+                error = "无法解码 OGG: " + to_utf8(path);
+                return false;
+            }
+            kind_ = Kind::Ogg;
+            const auto info = stb_vorbis_get_info(vorbis_);
+            sample_rate_ = info.sample_rate;
+            channels_ = info.channels;
+            frames_ = stb_vorbis_stream_length_in_samples(vorbis_);
+        } else if (is_video_container(extension)) {
+            error = "视频容器音轨需要 memory 解码器: " + to_utf8(path);
+            return false;
+        } else {
+            error = "不支持的音频格式: " + extension;
+            return false;
+        }
+        if (frames_ == 0 || channels_ == 0 || sample_rate_ == 0) {
+            error = "音频帧数无效: " + to_utf8(path);
+            close();
+            return false;
+        }
+        return true;
+    }
+
+    /// 用已解码的内存片段当数据源（视频容器音轨的兜底）。
+    void open_memory(const AudioClip& clip) {
+        close();
+        memory_ = &clip;
+        kind_ = Kind::Memory;
+        sample_rate_ = clip.sample_rate;
+        channels_ = clip.channels;
+        frames_ = clip.frames;
+        memory_frames_ = clip.frames;
+    }
+
+    void close() {
+        switch (kind_) {
+        case Kind::Wav:
+            drwav_uninit(&wav_);
+            break;
+        case Kind::Mp3:
+            drmp3_uninit(&mp3_);
+            break;
+        case Kind::Flac:
+            if (flac_ != nullptr) {
+                drflac_close(flac_);
+                flac_ = nullptr;
+            }
+            break;
+        case Kind::Ogg:
+            if (vorbis_ != nullptr) {
+                stb_vorbis_close(vorbis_);
+                vorbis_ = nullptr;
+            }
+            ogg_data_.clear();
+            ogg_data_.shrink_to_fit();
+            break;
+        case Kind::Memory:
+        case Kind::None:
+            break;
+        }
+        kind_ = Kind::None;
+        memory_ = nullptr;
+        memory_frames_ = 0;
+        frames_ = 0;
+    }
+
+    bool seek(std::uint64_t frame, std::string& error) {
+        if (frame >= frames_) {
+            frame = frames_ == 0 ? 0 : frames_ - 1;
+        }
+        switch (kind_) {
+        case Kind::Wav:
+            if (drwav_seek_to_pcm_frame(&wav_, frame) == 0) {
+                error = "WAV seek 失败";
+                return false;
+            }
+            return true;
+        case Kind::Mp3:
+            if (drmp3_seek_to_pcm_frame(&mp3_, frame) == 0) {
+                error = "MP3 seek 失败";
+                return false;
+            }
+            return true;
+        case Kind::Flac:
+            if (drflac_seek_to_pcm_frame(flac_, frame) == 0) {
+                error = "FLAC seek 失败";
+                return false;
+            }
+            return true;
+        case Kind::Ogg:
+            if (stb_vorbis_seek(vorbis_, static_cast<unsigned int>(frame)) == 0) {
+                error = "OGG seek 失败";
+                return false;
+            }
+            return true;
+        case Kind::Memory:
+            memory_pos_ = frame;
+            return true;
+        case Kind::None:
+            error = "音频解码器未打开";
+            return false;
+        }
+        error = "音频解码器状态无效";
+        return false;
+    }
+
+    /// 顺序读 `count` 帧；返回实际读到的帧数（0 表示到末尾）。
+    std::uint32_t read(float* out, std::uint32_t count, std::string& error) {
+        if (count == 0) {
+            return 0;
+        }
+        switch (kind_) {
+        case Kind::Wav:
+            return static_cast<std::uint32_t>(drwav_read_pcm_frames_f32(&wav_, count, out));
+        case Kind::Mp3:
+            return static_cast<std::uint32_t>(drmp3_read_pcm_frames_f32(&mp3_, count, out));
+        case Kind::Flac:
+            return static_cast<std::uint32_t>(drflac_read_pcm_frames_f32(flac_, count, out));
+        case Kind::Ogg: {
+            const int read = stb_vorbis_get_samples_float_interleaved(
+                vorbis_, static_cast<int>(channels_), out, static_cast<int>(count * channels_));
+            return read < 0 ? 0 : static_cast<std::uint32_t>(read);
+        }
+        case Kind::Memory: {
+            const std::uint64_t available = memory_frames_ - memory_pos_;
+            const auto frames =
+                static_cast<std::uint32_t>(std::min<std::uint64_t>(count, available));
+            if (frames > 0) {
+                std::memcpy(out, memory_->samples.data() + memory_pos_ * channels_,
+                            static_cast<std::size_t>(frames) * channels_ * sizeof(float));
+                memory_pos_ += frames;
+            }
+            return frames;
+        }
+        case Kind::None:
+            error = "音频解码器未打开";
+            return 0;
+        }
+        return 0;
+    }
+
+    [[nodiscard]] std::uint32_t sample_rate() const {
+        return sample_rate_;
+    }
+    [[nodiscard]] std::uint32_t channels() const {
+        return channels_;
+    }
+    [[nodiscard]] std::uint64_t frames() const {
+        return frames_;
+    }
+
+  private:
+    Kind kind_ = Kind::None;
+    drwav wav_{};
+    drmp3 mp3_{};
+    drflac* flac_ = nullptr;
+    stb_vorbis* vorbis_ = nullptr;
+    std::vector<unsigned char> ogg_data_;
+    const AudioClip* memory_ = nullptr;
+    std::uint64_t memory_pos_ = 0;
+    std::uint64_t memory_frames_ = 0;
+    std::uint32_t sample_rate_ = 0;
+    std::uint32_t channels_ = 0;
+    std::uint64_t frames_ = 0;
+};
+
 } // namespace
 
 bool load_audio(const std::filesystem::path& path, AudioClip& clip, std::string& error) {
     clip = {};
     const auto extension = extension_of(path);
-    if (extension == ".wav") {
-        drwav wav{};
-        if (drwav_init_file_w(&wav, path.wstring().c_str(), nullptr) == 0) {
-            error = "无法解码 WAV: " + to_utf8(path);
-            return false;
-        }
-        clip.sample_rate = wav.sampleRate;
-        clip.channels = wav.channels;
-        clip.frames = wav.totalPCMFrameCount;
-        if (clip.frames == 0 || clip.channels == 0 ||
-            clip.frames > std::numeric_limits<std::size_t>::max() / clip.channels) {
-            drwav_uninit(&wav);
-            error = "WAV 帧数无效: " + to_utf8(path);
-            return false;
-        }
-        clip.samples.resize(static_cast<std::size_t>(clip.frames) * clip.channels);
-        const auto read = drwav_read_pcm_frames_f32(&wav, clip.frames, clip.samples.data());
-        drwav_uninit(&wav);
-        clip.frames = read;
-        clip.samples.resize(static_cast<std::size_t>(read) * clip.channels);
-        return true;
-    }
-    if (extension == ".mp3") {
-        drmp3 mp3{};
-        if (drmp3_init_file_w(&mp3, path.wstring().c_str(), nullptr) == 0) {
-            error = "无法解码 MP3: " + to_utf8(path);
-            return false;
-        }
-        clip.sample_rate = mp3.sampleRate;
-        clip.channels = mp3.channels;
-        clip.frames = drmp3_get_pcm_frame_count(&mp3);
-        if (clip.frames == 0 || clip.channels == 0 ||
-            clip.frames > std::numeric_limits<std::size_t>::max() / clip.channels) {
-            drmp3_uninit(&mp3);
-            error = "MP3 帧数无效: " + to_utf8(path);
-            return false;
-        }
-        clip.samples.resize(static_cast<std::size_t>(clip.frames) * clip.channels);
-        const auto read = drmp3_read_pcm_frames_f32(&mp3, clip.frames, clip.samples.data());
-        drmp3_uninit(&mp3);
-        clip.frames = read;
-        clip.samples.resize(static_cast<std::size_t>(read) * clip.channels);
-        return true;
-    }
-    if (extension == ".flac") {
-        drflac* flac = drflac_open_file_w(path.wstring().c_str(), nullptr);
-        if (flac == nullptr) {
-            error = "无法解码 FLAC: " + to_utf8(path);
-            return false;
-        }
-        clip.sample_rate = flac->sampleRate;
-        clip.channels = flac->channels;
-        clip.frames = flac->totalPCMFrameCount;
-        if (clip.frames == 0 || clip.channels == 0 ||
-            clip.frames > std::numeric_limits<std::size_t>::max() / clip.channels) {
-            drflac_close(flac);
-            error = "FLAC 帧数无效: " + to_utf8(path);
-            return false;
-        }
-        clip.samples.resize(static_cast<std::size_t>(clip.frames) * clip.channels);
-        const auto read = drflac_read_pcm_frames_f32(flac, clip.frames, clip.samples.data());
-        drflac_close(flac);
-        clip.frames = read;
-        clip.samples.resize(static_cast<std::size_t>(read) * clip.channels);
-        return true;
-    }
-    if (extension ==
-        ".ogg") { // stb_vorbis 没有宽字符入口；先整文件读进内存，避免按系统代码页解释路径。
-        std::ifstream input(path, std::ios::binary | std::ios::ate);
-        if (!input) {
-            error = "无法读取 OGG: " + to_utf8(path);
-            return false;
-        }
-        const auto size = input.tellg();
-        if (size <= 0 || static_cast<std::uint64_t>(size) > std::numeric_limits<int>::max()) {
-            error = "OGG 文件大小无效: " + to_utf8(path);
-            return false;
-        }
-        std::vector<unsigned char> data(static_cast<std::size_t>(size));
-        input.seekg(0);
-        input.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
-        if (!input) {
-            error = "读取 OGG 失败: " + to_utf8(path);
-            return false;
-        }
-        int vorbis_error = 0;
-        stb_vorbis* vorbis = stb_vorbis_open_memory(data.data(), static_cast<int>(data.size()),
-                                                    &vorbis_error, nullptr);
-        if (vorbis == nullptr) {
-            error = "无法解码 OGG: " + to_utf8(path);
-            return false;
-        }
-        const auto info = stb_vorbis_get_info(vorbis);
-        clip.sample_rate = info.sample_rate;
-        clip.channels = info.channels;
-        clip.frames = stb_vorbis_stream_length_in_samples(vorbis);
-        if (clip.frames == 0 || clip.channels == 0 ||
-            clip.frames >
-                static_cast<std::uint64_t>(std::numeric_limits<int>::max()) / clip.channels) {
-            stb_vorbis_close(vorbis);
-            error = "OGG 帧数无效: " + to_utf8(path);
-            return false;
-        }
-        std::vector<short> pcm(static_cast<std::size_t>(clip.frames) * clip.channels);
-        const int read = stb_vorbis_get_samples_short_interleaved(
-            vorbis, static_cast<int>(clip.channels), pcm.data(), static_cast<int>(pcm.size()));
-        stb_vorbis_close(vorbis);
-        clip.frames = static_cast<std::uint64_t>(read);
-        clip.samples.resize(static_cast<std::size_t>(clip.frames) * clip.channels);
-        for (std::size_t index = 0; index < clip.samples.size(); ++index) {
-            clip.samples[index] = static_cast<float>(pcm[index]) / 32768.0F;
-        }
-        return true;
-    }
-    if (extension == ".mp4" || extension == ".m4v" || extension == ".mov" || extension == ".webm" ||
-        extension == ".mkv" || extension == ".avi") {
+    if (is_video_container(extension)) {
         return load_video_audio(path, clip, error);
     }
-    error = "不支持的音频格式: " + extension;
-    return false;
+    ClipDecoder decoder;
+    if (!decoder.open(path, error)) {
+        return false;
+    }
+    clip.sample_rate = decoder.sample_rate();
+    clip.channels = decoder.channels();
+    clip.frames = decoder.frames();
+    if (clip.frames > std::numeric_limits<std::size_t>::max() / clip.channels) {
+        error = "音频过长，无法分配解码缓冲: " + to_utf8(path);
+        return false;
+    }
+    if (clip.frames > std::numeric_limits<std::uint32_t>::max()) {
+        error = "音频过长，无法一次性解码: " + to_utf8(path);
+        return false;
+    }
+    clip.samples.resize(static_cast<std::size_t>(clip.frames) * clip.channels);
+    const auto read =
+        decoder.read(clip.samples.data(), static_cast<std::uint32_t>(clip.frames), error);
+    clip.frames = read;
+    clip.samples.resize(static_cast<std::size_t>(read) * clip.channels);
+    return true;
 }
 
 bool probe_audio_duration(const std::filesystem::path& path, std::uint64_t& duration_us,
                           std::string& error) {
     duration_us = 0;
-    const auto extension = extension_of(path);
-    std::uint64_t frames = 0;
-    std::uint32_t sample_rate = 0;
-    if (extension == ".wav") {
-        drwav wav{};
-        if (drwav_init_file_w(&wav, path.wstring().c_str(), nullptr) == 0) {
-            error = "无法读取 WAV 时长: " + to_utf8(path);
-            return false;
-        }
-        frames = wav.totalPCMFrameCount;
-        sample_rate = wav.sampleRate;
-        drwav_uninit(&wav);
-    } else if (extension == ".mp3") {
-        drmp3 mp3{};
-        if (drmp3_init_file_w(&mp3, path.wstring().c_str(), nullptr) == 0) {
-            error = "无法读取 MP3 时长: " + to_utf8(path);
-            return false;
-        }
-        frames = drmp3_get_pcm_frame_count(&mp3);
-        sample_rate = mp3.sampleRate;
-        drmp3_uninit(&mp3);
-    } else if (extension == ".flac") {
-        drflac* flac = drflac_open_file_w(path.wstring().c_str(), nullptr);
-        if (flac == nullptr) {
-            error = "无法读取 FLAC 时长: " + to_utf8(path);
-            return false;
-        }
-        frames = flac->totalPCMFrameCount;
-        sample_rate = flac->sampleRate;
-        drflac_close(flac);
-    } else if (extension == ".ogg") {
-        // 与 load_audio 一样先整文件读入内存：stb_vorbis 没有宽字符入口。
-        std::ifstream input(path, std::ios::binary | std::ios::ate);
-        if (!input) {
-            error = "无法读取 OGG 时长: " + to_utf8(path);
-            return false;
-        }
-        const auto size = input.tellg();
-        if (size <= 0 || static_cast<std::uint64_t>(size) > std::numeric_limits<int>::max()) {
-            error = "OGG 文件大小无效: " + to_utf8(path);
-            return false;
-        }
-        std::vector<unsigned char> data(static_cast<std::size_t>(size));
-        input.seekg(0);
-        input.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
-        if (!input) {
-            error = "读取 OGG 失败: " + to_utf8(path);
-            return false;
-        }
-        int vorbis_error = 0;
-        stb_vorbis* vorbis = stb_vorbis_open_memory(data.data(), static_cast<int>(data.size()),
-                                                    &vorbis_error, nullptr);
-        if (vorbis == nullptr) {
-            error = "无法读取 OGG 时长: " + to_utf8(path);
-            return false;
-        }
-        frames = stb_vorbis_stream_length_in_samples(vorbis);
-        sample_rate = stb_vorbis_get_info(vorbis).sample_rate;
-        stb_vorbis_close(vorbis);
-    } else {
-        error = "不支持的音频格式: " + extension;
+    ClipDecoder decoder;
+    if (!decoder.open(path, error)) {
         return false;
     }
-
+    const auto frames = decoder.frames();
+    const auto sample_rate = decoder.sample_rate();
+    decoder.close();
     if (frames == 0 || sample_rate == 0) {
         error = "音频时长为 0: " + to_utf8(path);
         return false;
@@ -283,8 +340,163 @@ bool probe_audio_duration(const std::filesystem::path& path, std::uint64_t& dura
     return true;
 }
 
+/// 顺序读取一个音频事件的数据；事件按时间推进，所以每个 stream 只往后读。
+class ClipStream {
+  public:
+    /// `memory` 非空时用内存片段（视频容器音轨的兜底），否则按路径打开解码器。
+    bool open(const std::filesystem::path& path, const AudioClip* memory, std::string& error) {
+        if (memory != nullptr) {
+            decoder_.open_memory(*memory);
+        } else if (!decoder_.open(path, error)) {
+            return false;
+        }
+        sample_rate_ = decoder_.sample_rate();
+        channels_ = decoder_.channels();
+        frames_ = decoder_.frames();
+        // 与原先整段重采样保持一致：48k 帧数向下取整。
+        resampled_frames_ = frames_ * kSampleRate / sample_rate_;
+        window_.assign(static_cast<std::size_t>(kDecodeBlockFrames + 2) * channels_, 0.0F);
+        window_start_ = 0;
+        window_frames_ = 0;
+        return true;
+    }
+
+    [[nodiscard]] std::uint64_t resampled_frames() const {
+        return resampled_frames_;
+    }
+
+    /// 读事件内相对帧 `[rel_start, rel_start + count)`（48k 域），输出 48k stereo。
+    ///
+    /// `loop` 为真时对 `resampled_frames_` 取模；越过末尾（非循环）输出静音。
+    bool read(std::uint64_t rel_start, std::uint32_t count, bool loop, float* out,
+              std::string& error) {
+        std::fill(out, out + static_cast<std::size_t>(count) * kChannels, 0.0F);
+        if (resampled_frames_ == 0) {
+            return true;
+        }
+        for (std::uint32_t index = 0; index < count; ++index) {
+            std::uint64_t rel = rel_start + index;
+            if (loop) {
+                rel %= resampled_frames_;
+            } else if (rel >= resampled_frames_) {
+                break;
+            }
+            const double position =
+                static_cast<double>(rel) * sample_rate_ / static_cast<double>(kSampleRate);
+            std::uint64_t current = static_cast<std::uint64_t>(position);
+            if (current >= frames_) {
+                current = frames_ - 1;
+            }
+            const float fraction = static_cast<float>(position - static_cast<double>(current));
+            if (!ensure(current, error)) {
+                return false;
+            }
+            // 先取当前帧：`ensure_next` 可能把窗口前移到 `next`，之后 `current` 就不在窗口里了。
+            float first[kChannels] = {};
+            for (std::uint32_t channel = 0; channel < kChannels; ++channel) {
+                first[channel] = sample(current, std::min(channel, channels_ - 1));
+            }
+            const std::uint64_t next = std::min(current + 1, frames_ - 1);
+            if (next != current && !ensure_next(next, error)) {
+                return false;
+            }
+            float* destination = out + static_cast<std::size_t>(index) * kChannels;
+            for (std::uint32_t channel = 0; channel < kChannels; ++channel) {
+                const float second = sample(next, std::min(channel, channels_ - 1));
+                destination[channel] = first[channel] + (second - first[channel]) * fraction;
+            }
+        }
+        return true;
+    }
+
+  private:
+    [[nodiscard]] bool contains(std::uint64_t frame) const {
+        return frame >= window_start_ && frame < window_start_ + window_frames_;
+    }
+
+    [[nodiscard]] float sample(std::uint64_t frame, std::uint32_t channel) const {
+        const std::size_t offset =
+            static_cast<std::size_t>(frame - window_start_) * channels_ + channel;
+        return window_[offset];
+    }
+
+    /// 保证相邻的下一帧在窗口里。
+    ///
+    /// 顺序读取时它通常正好在块边界上：优先追加解码一帧（MP3 顺序解码很便宜），
+    /// 追加不进去（窗口满）才退回 seek。
+    bool ensure_next(std::uint64_t frame, std::string& error) {
+        if (contains(frame)) {
+            return true;
+        }
+        if (!decode_append(1, error)) {
+            return false;
+        }
+        if (contains(frame)) {
+            return true;
+        }
+        return ensure(frame, error);
+    }
+
+    /// 保证 `frame` 在窗口里；不在就 seek 到该帧并解码一个块。
+    ///
+    /// 顺序读取时每个块只 seek 一次；块边界处的「下一帧」用追加解码补齐，避免
+    /// MP3 这种 seek 需要重扫的文件被逐帧 seek。
+    bool ensure(std::uint64_t frame, std::string& error) {
+        if (contains(frame)) {
+            return true;
+        }
+        if (!decoder_.seek(frame, error)) {
+            return false;
+        }
+        window_start_ = frame;
+        window_frames_ = 0;
+        const auto remaining = frames_ - frame;
+        const auto want =
+            static_cast<std::uint32_t>(std::min<std::uint64_t>(kDecodeBlockFrames, remaining));
+        if (!decode_append(want, error)) {
+            return false;
+        }
+        if (window_frames_ == 0) {
+            error = "读取音频失败: 解码器在开头就没有数据";
+            return false;
+        }
+        return true;
+    }
+
+    bool decode_append(std::uint32_t count, std::string& error) {
+        if (count == 0) {
+            return true;
+        }
+        const std::size_t capacity = (static_cast<std::size_t>(kDecodeBlockFrames) + 2) * channels_;
+        const std::size_t used = static_cast<std::size_t>(window_frames_) * channels_;
+        if (used >= capacity) {
+            return true;
+        }
+        const auto limit = static_cast<std::uint32_t>((capacity - used) / channels_);
+        count = std::min(count, limit);
+        const auto read = decoder_.read(window_.data() + used, count, error);
+        window_frames_ += read;
+        if (read == 0) {
+            // 读不到且没有错误说明到达文件末尾；有错误则向上抛。
+            return error.empty();
+        }
+        return true;
+    }
+
+    ClipDecoder decoder_;
+    std::uint32_t sample_rate_ = 0;
+    std::uint32_t channels_ = 0;
+    std::uint64_t frames_ = 0;
+    std::uint64_t resampled_frames_ = 0;
+    std::vector<float> window_;
+    std::uint64_t window_start_ = 0;
+    std::uint32_t window_frames_ = 0;
+};
+
 AudioMixer::AudioMixer(const job::Plan& plan, const run::Context& context)
     : plan_(plan), context_(context) {}
+
+AudioMixer::~AudioMixer() = default;
 
 bool AudioMixer::prepare(std::string& error) {
     total_frames_ = plan_.duration_us * kSampleRate / 1'000'000ULL;
@@ -294,7 +506,10 @@ bool AudioMixer::prepare(std::string& error) {
     }
 
     events_.clear();
+    clips_.clear();
+    clip_index_.clear();
     ducked_ranges_.clear();
+    next_frame_ = 0;
     for (const auto& video : plan_.videos) {
         const std::uint64_t start = video.start_us * kSampleRate / 1'000'000ULL;
         const std::uint64_t end = video.end_us * kSampleRate / 1'000'000ULL;
@@ -318,30 +533,49 @@ bool AudioMixer::prepare(std::string& error) {
         std::size_t clip_index = 0;
         const auto found = clip_index_.find(key);
         if (found == clip_index_.end()) {
-            AudioClip decoded;
-            if (!load_audio(path, decoded, error)) {
-                return false;
+            ClipInfo info;
+            info.path = path;
+            const auto extension = extension_of(path);
+            if (is_video_container(extension)) {
+                auto decoded = std::make_shared<AudioClip>();
+                if (!load_video_audio(path, *decoded, error)) {
+                    return false;
+                }
+                info.memory = decoded;
+                info.sample_rate = decoded->sample_rate;
+                info.channels = decoded->channels;
+                info.frames = decoded->frames;
+            } else {
+                ClipDecoder decoder;
+                if (!decoder.open(path, error)) {
+                    return false;
+                }
+                info.sample_rate = decoder.sample_rate();
+                info.channels = decoder.channels();
+                info.frames = decoder.frames();
+                decoder.close();
             }
-            AudioClip resampled;
-            if (!resample_to_48k(decoded, resampled, error)) {
-                return false;
+            if (info.sample_rate == 0 || info.frames == 0) {
+                continue;
             }
+            info.resampled_frames = info.frames * kSampleRate / info.sample_rate;
             clip_index = clips_.size();
-            clips_.push_back(std::move(resampled));
+            clips_.push_back(std::move(info));
             clip_index_.emplace(key, clip_index);
         } else {
             clip_index = found->second;
         }
-        const AudioClip& clip = clips_[clip_index];
-        if (clip.frames == 0) {
+        const ClipInfo& clip = clips_[clip_index];
+        if (clip.resampled_frames == 0) {
             continue;
         }
 
         Event mixed;
         mixed.clip = clip_index;
         mixed.start = event.start_us * kSampleRate / 1'000'000ULL;
-        mixed.end = event.end_us ? *event.end_us * kSampleRate / 1'000'000ULL
-                                 : (event.loop ? total_frames_ : mixed.start + clip.frames);
+        mixed.end = event.end_us
+                        ? *event.end_us * kSampleRate / 1'000'000ULL
+                        : (event.loop ? total_frames_ : mixed.start + clip.resampled_frames);
         mixed.end = std::min(mixed.end, total_frames_);
         if (mixed.start >= mixed.end) {
             continue;
@@ -351,23 +585,49 @@ bool AudioMixer::prepare(std::string& error) {
         mixed.fade_out = static_cast<std::uint64_t>(event.fade_out_ms) * kSampleRate / 1000ULL;
         mixed.loop = event.loop;
         mixed.ducked = event.kind == job::AudioKind::Bgm || event.kind == job::AudioKind::Vocal;
-        events_.push_back(mixed);
+        events_.push_back(std::move(mixed));
     }
     return true;
 }
 
 bool AudioMixer::mix(std::uint64_t start_frame, std::uint32_t frame_count,
-                     std::vector<float>& output, std::string& error) const {
+                     std::vector<float>& output, std::string& error) {
+    if (start_frame != next_frame_) {
+        error = "音频混音必须按帧顺序推进 (期望 " + std::to_string(next_frame_) + ", 实际 " +
+                std::to_string(start_frame) + ")";
+        return false;
+    }
     output.assign(static_cast<std::size_t>(frame_count) * kChannels, 0.0F);
     const std::uint64_t end_frame = start_frame + frame_count;
-    for (const auto& event : events_) {
+    for (auto& event : events_) {
+        if (event.finished) {
+            continue;
+        }
         const std::uint64_t begin = std::max(start_frame, event.start);
         const std::uint64_t end = std::min(end_frame, event.end);
         if (begin >= end) {
+            if (end_frame >= event.end) {
+                event.finished = true;
+                event.stream.reset();
+            }
             continue;
         }
-        const AudioClip& clip = clips_[event.clip];
-        for (std::uint64_t frame = begin; frame < end; ++frame) {
+        if (!event.stream) {
+            const ClipInfo& clip = clips_[event.clip];
+            auto stream = std::make_unique<ClipStream>();
+            if (!stream->open(clip.path, clip.memory.get(), error)) {
+                return false;
+            }
+            event.stream = std::move(stream);
+        }
+        const std::uint32_t count = static_cast<std::uint32_t>(end - begin);
+        const std::uint64_t rel = begin - event.start;
+        scratch_.resize(static_cast<std::size_t>(count) * kChannels);
+        if (!event.stream->read(rel, count, event.loop, scratch_.data(), error)) {
+            return false;
+        }
+        for (std::uint32_t index = 0; index < count; ++index) {
+            const std::uint64_t frame = begin + index;
             if (event.ducked) {
                 bool muted = false;
                 for (const auto& [ducked_start, ducked_end] : ducked_ranges_) {
@@ -380,11 +640,6 @@ bool AudioMixer::mix(std::uint64_t start_frame, std::uint32_t frame_count,
                     continue;
                 }
             }
-            const std::uint64_t offset =
-                event.loop ? (frame - event.start) % clip.frames : frame - event.start;
-            if (offset >= clip.frames) {
-                break;
-            }
             float gain = event.volume;
             if (event.fade_in > 0 && frame - event.start < event.fade_in) {
                 gain *= static_cast<float>(frame - event.start) / static_cast<float>(event.fade_in);
@@ -394,15 +649,17 @@ bool AudioMixer::mix(std::uint64_t start_frame, std::uint32_t frame_count,
             }
             float* destination =
                 output.data() + static_cast<std::size_t>(frame - start_frame) * kChannels;
+            const float* source = scratch_.data() + static_cast<std::size_t>(index) * kChannels;
             for (std::uint32_t channel = 0; channel < kChannels; ++channel) {
-                const auto source_channel = std::min(channel, clip.channels - 1);
-                destination[channel] +=
-                    clip.samples[static_cast<std::size_t>(offset) * clip.channels +
-                                 source_channel] *
-                    gain;
+                destination[channel] += source[channel] * gain;
             }
         }
+        if (end_frame >= event.end) {
+            event.finished = true;
+            event.stream.reset();
+        }
     }
+    next_frame_ = end_frame;
     if (context_.cancel_requested()) {
         error = "已取消";
         return false;

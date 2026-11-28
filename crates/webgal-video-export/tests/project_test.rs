@@ -106,3 +106,33 @@ fn compiles_minimal_plan() {
         webgal_video_export::plan::FORMAT_VERSION
     );
 }
+
+#[test]
+fn open_defers_scene_parsing() {
+    // 惰性解析：`Project::open` 只登记路径。一个读不出来的场景不应该让「只走 start.txt」
+    // 的导出失败，也不应该为它付解析成本。
+    let root = std::env::temp_dir().join(format!("webgal-lazy-scene-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("game/scene")).expect("create scene dir");
+    std::fs::write(root.join("game/config.txt"), "Game_name:Lazy;").expect("write config");
+    std::fs::write(root.join("game/scene/start.txt"), "wait:100;\nend;\n").expect("write start");
+    // 非法 UTF-8，读文件就会失败（不是解析错误）。
+    std::fs::write(root.join("game/scene/broken.txt"), [0xFF_u8, 0xFE, 0x00])
+        .expect("write broken");
+
+    let project = Project::open(&root).expect("open 不应读取未用到的场景");
+    assert!(
+        project
+            .scene("broken.txt")
+            .expect("listed")
+            .scene()
+            .is_err()
+    );
+
+    let config = ExportConfig::default();
+    let policy = ChoicePolicy::new(&config.choices);
+    let plan = script::compile(&project, &config, &policy).expect("start 场景可编译");
+    assert!(plan.meta.duration_us >= 100_000);
+
+    let _ = std::fs::remove_dir_all(&root);
+}

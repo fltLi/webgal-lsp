@@ -39,6 +39,20 @@ std::string hresult_message(HRESULT result) {
     return "HRESULT 0x" + std::to_string(static_cast<unsigned long>(result));
 }
 
+/// WIC 工厂是进程级的服务对象 (WIC 对象是自由线程的)。长片导出里一张背景就是一次
+/// `CoCreateInstance`, 这里建一次、进程内共用; 调用方按引用计数对称地 AddRef/Release。
+IWICImagingFactory* shared_factory() {
+    static IWICImagingFactory* factory = [] {
+        IWICImagingFactory* created = nullptr;
+        if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                    IID_PPV_ARGS(&created)))) {
+            return static_cast<IWICImagingFactory*>(nullptr);
+        }
+        return created;
+    }();
+    return factory;
+}
+
 } // namespace
 
 bool decode_image_bytes(const std::uint8_t* data, std::size_t size, Image& image,
@@ -71,18 +85,18 @@ bool decode_image(const std::filesystem::path& path, Image& image, std::string& 
         return false;
     }
 
-    IWICImagingFactory* factory = nullptr;
     IWICStream* stream = nullptr;
     IWICBitmapDecoder* decoder = nullptr;
     IWICBitmapFrameDecode* frame = nullptr;
     IWICFormatConverter* converter = nullptr;
 
-    HRESULT result = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                      IID_PPV_ARGS(&factory));
-    if (FAILED(result)) {
-        error = "创建 WIC 工厂失败: " + hresult_message(result);
+    HRESULT result = S_OK;
+    IWICImagingFactory* factory = shared_factory();
+    if (factory == nullptr) {
+        error = "创建 WIC 工厂失败";
         return false;
     }
+    factory->AddRef();
 
     std::ifstream input(path, std::ios::binary);
     if (!input) {
@@ -178,18 +192,18 @@ bool write_png(const std::filesystem::path& path, std::uint32_t width, std::uint
         return false;
     }
 
-    IWICImagingFactory* factory = nullptr;
     IWICStream* stream = nullptr;
     IWICBitmapEncoder* encoder = nullptr;
     IWICBitmapFrameEncode* frame = nullptr;
     IPropertyBag2* properties = nullptr;
 
-    HRESULT result = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                      IID_PPV_ARGS(&factory));
-    if (FAILED(result)) {
-        error = "创建 WIC 工厂失败: " + hresult_message(result);
+    HRESULT result = S_OK;
+    IWICImagingFactory* factory = shared_factory();
+    if (factory == nullptr) {
+        error = "创建 WIC 工厂失败";
         return false;
     }
+    factory->AddRef();
 
     result = factory->CreateStream(&stream);
     if (SUCCEEDED(result)) {

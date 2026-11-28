@@ -38,7 +38,7 @@ typedef struct WebgalPlan WebgalPlan;
  * Rust 侧在创建计划与调用 render 之前校验, 不一致就直接报错, 避免
  * "旧静态库 + 新头文件" 静默错位。
  */
-#define WEBGAL_ABI_VERSION 1U
+#define WEBGAL_ABI_VERSION 2U
 
 /* 返回本库编译时的 ABI 版本; 用于 Rust 侧启动校验。 */
 uint32_t webgal_abi_version(void);
@@ -217,6 +217,8 @@ int webgal_plan_add_text(WebgalPlan* plan, uint64_t start_us, uint64_t end_us, c
 
 int webgal_plan_add_text_line(WebgalPlan* plan);
 int webgal_plan_add_text_char(WebgalPlan* plan, const char* text);
+/* 一次追加一整行 UTF-8 文本（按码点拆成字符）；比逐字调用少一轮 FFI 与分配。 */
+int webgal_plan_add_text_run(WebgalPlan* plan, const char* text);
 
 int webgal_plan_add_choice(WebgalPlan* plan, uint64_t start_us, uint64_t end_us, size_t selected);
 int webgal_plan_add_choice_option(WebgalPlan* plan, const char* prompt, const char* target);

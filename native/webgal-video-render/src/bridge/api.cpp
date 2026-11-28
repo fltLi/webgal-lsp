@@ -15,6 +15,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "common/context.hpp"
@@ -41,6 +42,26 @@ using Status = int;
 
 [[nodiscard]] bool valid_string(const char* value) {
     return value != nullptr && value[0] != '\0';
+}
+
+/// 按 UTF-8 码点切分；非法序列按单字节处理（与渲染器的容错口径一致）。
+void append_text_run(std::vector<webgal::job::TextChar>& chars, std::string_view text) {
+    for (std::size_t index = 0; index < text.size();) {
+        const auto lead = static_cast<unsigned char>(text[index]);
+        std::size_t length = 1;
+        if ((lead & 0xE0U) == 0xC0U) {
+            length = 2;
+        } else if ((lead & 0xF0U) == 0xE0U) {
+            length = 3;
+        } else if ((lead & 0xF8U) == 0xF0U) {
+            length = 4;
+        }
+        if (index + length > text.size()) {
+            length = 1;
+        }
+        chars.push_back(webgal::job::TextChar{std::string(text.substr(index, length))});
+        index += length;
+    }
 }
 
 [[nodiscard]] std::optional<std::string> optional_string(const char* value) {
@@ -578,6 +599,23 @@ int webgal_plan_add_text_char(WebgalPlan* plan, const char* text) {
             lines.emplace_back();
         }
         lines.back().chars.push_back(webgal::job::TextChar{text});
+        return WEBGAL_STATUS_OK;
+    } catch (...) {
+        return WEBGAL_STATUS_INVALID_ARGUMENT;
+    }
+}
+
+int webgal_plan_add_text_run(WebgalPlan* plan, const char* text) {
+    // 空行是合法的（只建空 `TextLine`），所以这里只挡空指针。
+    if (plan == nullptr || plan->plan.texts.empty() || text == nullptr) {
+        return WEBGAL_STATUS_PLAN_INCOMPLETE;
+    }
+    try {
+        auto& lines = plan->plan.texts.back().lines;
+        if (lines.empty()) {
+            lines.emplace_back();
+        }
+        append_text_run(lines.back().chars, text);
         return WEBGAL_STATUS_OK;
     } catch (...) {
         return WEBGAL_STATUS_INVALID_ARGUMENT;

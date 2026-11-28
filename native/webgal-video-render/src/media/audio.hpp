@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,9 @@
 namespace webgal::media {
 
 /// 解码后的音频片段，interleaved float32。
+///
+/// 只用于 `load_audio()`（小文件/测试）与视频容器音轨的兜底；`AudioMixer`
+/// 正常路径不再整段解码，见 `ClipStream`。
 struct AudioClip {
     std::uint32_t sample_rate = 0;
     std::uint32_t channels = 0;
@@ -29,22 +33,48 @@ struct AudioClip {
 [[nodiscard]] bool probe_audio_duration(const std::filesystem::path& path,
                                         std::uint64_t& duration_us, std::string& error);
 
-/// 分块混音器：解码一次音频事件，之后按区间混音，避免为整条时间线分配浮点缓冲。
+/// 每个音频事件一个的顺序解码器；定义在 audio.cpp。
+///
+/// 事件按时间顺序混音，所以每个事件只需要「从当前位置往后读」；内部一次只保留
+/// 几 KB 到几十 KB 的源采样，不再把整段音频解码进内存。
+class ClipStream;
+
+/// 分块混音器：按需解码音频事件，按区间混音。
 class AudioMixer {
   public:
     AudioMixer(const job::Plan& plan, const run::Context& context);
+    ~AudioMixer();
 
-    /// 解码所有事件；失败时返回 false。
+    AudioMixer(const AudioMixer&) = delete;
+    AudioMixer& operator=(const AudioMixer&) = delete;
+
+    /// 读取事件清单与素材元数据；不整段解码。
     [[nodiscard]] bool prepare(std::string& error);
     /// 输出总帧数（48kHz stereo）。
     [[nodiscard]] std::uint64_t frames() const {
         return total_frames_;
     }
     /// 把 `[start_frame, start_frame + frame_count)` 混进 `output`（帧数 × 2 个 float）。
+    ///
+    /// **必须按帧顺序推进**（下一次的 `start_frame` 等于上一次的结束）；内部靠这个
+    /// 不变量让每个事件只顺序解码一次。乱序调用会返回错误而不是给出错误音频。
     [[nodiscard]] bool mix(std::uint64_t start_frame, std::uint32_t frame_count,
-                           std::vector<float>& output, std::string& error) const;
+                           std::vector<float>& output, std::string& error);
 
   private:
+    /// 一种素材的元数据（按路径去重）。
+    struct ClipInfo {
+        std::filesystem::path path;
+        std::uint32_t sample_rate = 0;
+        std::uint32_t channels = 0;
+        /// 源采样率下的帧数。
+        std::uint64_t frames = 0;
+        /// 换算到 48 kHz 后的帧数（向下取整，与原先的整段重采样一致）。
+        std::uint64_t resampled_frames = 0;
+        /// 视频容器音轨：Media Foundation 只能整段解码，音频数据保存在 `memory`。
+        std::shared_ptr<const AudioClip> memory;
+    };
+
     struct Event {
         std::size_t clip = 0;
         std::uint64_t start = 0;
@@ -55,16 +85,23 @@ class AudioMixer {
         bool loop = false;
         /// BGM/语音在视频播放期间静音；音效与视频本身不静音。
         bool ducked = false;
+        /// 首次混到该事件时才打开解码器；事件结束后释放。
+        std::unique_ptr<ClipStream> stream;
+        bool finished = false;
     };
 
     const job::Plan& plan_;
     const run::Context& context_;
     std::uint64_t total_frames_ = 0;
-    std::vector<AudioClip> clips_;
+    std::vector<ClipInfo> clips_;
     std::map<std::string, std::size_t> clip_index_;
     std::vector<Event> events_;
     /// 视频播放区间；用于把 BGM/语音的增益压到 0。
     std::vector<std::pair<std::uint64_t, std::uint64_t>> ducked_ranges_;
+    /// 下一次 `mix()` 的起始帧；用于校验顺序推进。
+    std::uint64_t next_frame_ = 0;
+    /// 单次混音的事件临时缓冲，避免每个事件都分配一次。
+    std::vector<float> scratch_;
 };
 
 /// 把 plan 中的 BGM/vocal/effect 混合为 48kHz stereo PCM16 WAV。

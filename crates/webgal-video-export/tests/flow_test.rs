@@ -18,7 +18,7 @@ fn text_of(plan: &webgal_video_export::plan::Plan) -> String {
         .iter()
         .flat_map(|segment| &segment.lines)
         .flat_map(|line| &line.chars)
-        .map(|character| character.text.as_str())
+        .map(|character| character.text)
         .collect()
 }
 

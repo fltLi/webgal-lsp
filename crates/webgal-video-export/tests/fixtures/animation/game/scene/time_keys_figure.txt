@@ -1,0 +1,4 @@
+changeFigure:fig.png -id=fig -next;
+setAnimation:shake -target=fig -next;
+changeFigure:fig.png -id=fig -left;
+end;

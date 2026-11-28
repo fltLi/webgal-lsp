@@ -16,6 +16,35 @@ namespace {
 std::mutex g_mutex;
 std::ofstream g_file;
 
+/// 保留的历史日志份数；当前文件路径不变，UI 永远指向它。
+constexpr int kKeepBackups = 3;
+
+std::filesystem::path backup_path(const std::filesystem::path& file, int index) {
+    // video-export.log -> video-export.1.log
+    auto result = file;
+    result.replace_filename(file.stem().string() + "." + std::to_string(index) +
+                            file.extension().string());
+    return result;
+}
+
+/// 每次导出前把上一份日志挪成 `.1`，顺移 `.2`/`.3`。
+///
+/// 之前是直接 truncate：用户重导一次就把要诊断的那份现场覆盖掉了。
+void rotate(const std::filesystem::path& file) {
+    std::error_code code;
+    if (!std::filesystem::exists(file, code)) {
+        return;
+    }
+    std::filesystem::remove(backup_path(file, kKeepBackups), code);
+    for (int index = kKeepBackups - 1; index >= 1; --index) {
+        const auto from = backup_path(file, index);
+        if (std::filesystem::exists(from, code)) {
+            std::filesystem::rename(from, backup_path(file, index + 1), code);
+        }
+    }
+    std::filesystem::rename(file, backup_path(file, 1), code);
+}
+
 void write(std::string_view level, std::string_view message) {
     std::lock_guard<std::mutex> lock(g_mutex);
     std::cerr << '[' << level << "] " << message << '\n';
@@ -36,6 +65,7 @@ std::optional<std::string> init(const std::filesystem::path& file) {
             std::error_code code;
             std::filesystem::create_directories(parent, code);
         }
+        rotate(file);
         g_file.open(file, std::ios::out | std::ios::trunc);
         if (!g_file) {
             return "无法打开日志文件: " + to_utf8(file);

@@ -14,9 +14,11 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #define WIN32_LEAN_AND_MEAN
@@ -57,11 +59,27 @@ constexpr std::size_t kMaxMeshIndices = 262144;
 constexpr int kMaskSize = 128;
 // 图集只存覆盖率 (R8), 所以 4096 也只要 16 MB; 2048 RGBA 是同样显存、1/4 容量。
 constexpr int kAtlasSize = 4096;
+/// 背景/立绘纹理缓存预算 (字节)。超过后按 LRU 淘汰本帧没用到的纹理：
+/// 4K 一张约 33 MB，512 MB 能覆盖十几张；常见 1080p 背景约 8 MB，能放几十张。
+constexpr std::uint64_t kImageCacheBudget = 512ULL << 20;
+/// Live2D 纹理是模型的一部分，单独给一份预算，避免和背景互相挤占。
+constexpr std::uint64_t kLive2dCacheBudget = 512ULL << 20;
+/// 视频解码器保留的帧数窗口：约 2 秒（30fps）内用过的才保留。
+constexpr std::uint64_t kDecoderRetentionFrames = 60;
 
 /// `WEBGAL_RENDER_PROFILE=1` 时的单帧耗时统计；平时不付任何计时代价。
 struct RendererProfile {
     std::uint64_t build_us = 0;
     std::uint64_t live2d_us = 0;
+    /// Live2D 内部的拆分: 模型加载 (只发生在首次用到时)、模型求值 (Cubism update/pose/physics)、
+    /// mask 包围盒、顶点装配。
+    std::uint64_t live2d_model_us = 0;
+    std::uint64_t live2d_update_us = 0;
+    std::uint64_t live2d_mask_us = 0;
+    std::uint64_t live2d_vertex_us = 0;
+    std::uint64_t live2d_texture_us = 0;
+    std::uint64_t live2d_other_us = 0;
+    std::uint64_t live2d_vertices = 0;
     std::uint64_t text_us = 0;
     std::uint64_t upload_us = 0;
     std::uint64_t video_us = 0;
@@ -455,6 +473,34 @@ struct Glyph {
     int shadow_pad = 0;
 };
 
+/// 换行的键: 结果只取决于行内容与排版参数 (字号、字距、可用宽度), 与时间无关。
+struct WrapKey {
+    std::string text;
+    int size = 0;
+    float spacing = 0.0F;
+    float max_width = 0.0F;
+
+    bool operator==(const WrapKey& other) const {
+        return size == other.size && spacing == other.spacing && max_width == other.max_width &&
+               text == other.text;
+    }
+};
+
+struct WrapKeyHash {
+    std::size_t operator()(const WrapKey& key) const {
+        std::size_t hash = std::hash<std::string>{}(key.text);
+        hash ^= std::hash<int>{}(key.size) + 0x9E3779B97F4A7C15ULL + (hash << 6) + (hash >> 2);
+        hash ^= std::hash<float>{}(key.spacing) + 0x9E3779B97F4A7C15ULL + (hash << 6) + (hash >> 2);
+        hash ^=
+            std::hash<float>{}(key.max_width) + 0x9E3779B97F4A7C15ULL + (hash << 6) + (hash >> 2);
+        return hash;
+    }
+};
+
+/// 排版缓存条目上限。一句台词会停留几十上百帧, 缓存能把每帧的 UTF-8 解码与换行去掉;
+/// 但长片里每句都不同, 不设上限会一路涨到整个剧本的大小。超了就整体清空重来。
+constexpr std::size_t kTextCacheEntries = 8192;
+
 struct TextAtlas {
     stbtt_fontinfo font{};
     std::vector<char> font_data;
@@ -465,6 +511,9 @@ struct TextAtlas {
     int pen_y = 0;
     int row_height = 0;
     bool dirty = false;
+    /// 纯排版缓存, 与 GPU 资源无关; `mutable` 让 `measure_text` / `wrap_text` 保持 const。
+    mutable std::unordered_map<std::string, std::vector<int>> codepoints;
+    mutable std::unordered_map<WrapKey, std::vector<std::string>, WrapKeyHash> wraps;
 };
 
 const char* vk_name(VkResult result) {
@@ -584,6 +633,59 @@ std::string line_text(const job::TextLine& line) {
         text += character.text;
     }
     return text;
+}
+
+/// 伪粗体与描边要把同一个字形沿一圈方向各画一遍。这些方向只与圆周等分数有关,
+/// 进程内算一次就够; 之前是每个字形每个方向现算 `sin/cos` (一行文字上万次)。
+struct TextDirectionTable {
+    /// 伪粗体的 8 个方向 (45° 等分)。
+    std::array<std::array<float, 2>, 8> bold{};
+    /// 描边的 18 个方向 (20° 等分)。
+    std::array<std::array<float, 2>, 18> stroke{};
+};
+
+const TextDirectionTable& text_directions() {
+    static const TextDirectionTable table = [] {
+        constexpr float kPi = 3.14159265358979323846F;
+        TextDirectionTable value;
+        for (std::size_t index = 0; index < value.bold.size(); ++index) {
+            const float angle = static_cast<float>(index) * kPi / 4.0F;
+            value.bold[index] = {std::cos(angle), std::sin(angle)};
+        }
+        for (std::size_t index = 0; index < value.stroke.size(); ++index) {
+            const float angle =
+                static_cast<float>(index) * 2.0F * kPi / static_cast<float>(value.stroke.size());
+            value.stroke[index] = {std::cos(angle), std::sin(angle)};
+        }
+        return value;
+    }();
+    return table;
+}
+
+/// 内嵌 PNG (SMAA LUT / 粒子贴图) 的解码结果与 plan 无关, 同一进程里解一次就够;
+/// 短片的固定启动成本里有它一份。返回的指针指向进程级缓存, 调用方不得修改内容。
+const media::Image* embedded_image(const char* name, std::string& error) {
+    static std::mutex mutex;
+    static std::map<std::string, media::Image> decoded;
+    {
+        std::lock_guard lock(mutex);
+        if (const auto found = decoded.find(name); found != decoded.end()) {
+            return &found->second;
+        }
+    }
+    const assets::EmbeddedAsset* asset = assets::find(name);
+    if (asset == nullptr) {
+        error = std::string("缺少内嵌素材: ") + name;
+        return nullptr;
+    }
+    media::Image image;
+    if (!media::decode_image_bytes(asset->data, asset->size, image, error)) {
+        return nullptr;
+    }
+    std::lock_guard lock(mutex);
+    const auto [iterator, inserted] = decoded.emplace(name, std::move(image));
+    (void)inserted;
+    return &iterator->second;
 }
 
 bool read_text_file(const std::filesystem::path& path, std::string& text) {
@@ -952,6 +1054,8 @@ class Renderer {
     }
 
     bool init(const job::Plan& plan, int antialias_mode, std::string& error);
+    /// 每次导出开始前重置 plan 相关状态; 资源文件没变时保留已解码的贴图与 Live2D 模型。
+    [[nodiscard]] bool reset_for_export(const job::Plan& plan, std::string& error);
     bool prepare(const job::Plan& plan, const run::Context& context, std::string& error);
     bool submit_frame(const job::Plan& plan, std::uint64_t t_us, std::string& error);
     bool read_frame(std::vector<std::uint8_t>& pixels, std::string& error);
@@ -982,6 +1086,8 @@ class Renderer {
     bool create_solid(std::string& error);
     bool create_rounded(std::string& error);
     bool prepare_text(const job::Plan& plan, std::string& error);
+    /// 清空字形图集 (字体本身保留), 用于图集塞满后的重试。
+    void reset_glyph_atlas();
     bool ensure_glyph(int codepoint, int size, const Glyph*& glyph, std::string& error);
     bool upload_atlas(std::string& error);
     bool upload_pixels(std::uint32_t width, std::uint32_t height,
@@ -1056,8 +1162,10 @@ class Renderer {
                      std::size_t reveal_count, const std::array<float, 4>& color, bool outline,
                      float spacing, bool center, float slant = 0.0F);
     float measure_text(const std::string& text, int size, float spacing = 0.0F) const;
-    std::vector<std::string> wrap_text(const std::string& text, int size, float spacing,
-                                       float max_width) const;
+    /// 带缓存的 UTF-8 解码与换行; 同一行台词每帧都会走到, 结果只取决于文本与字号。
+    const std::vector<int>& text_codepoints(const std::string& text) const;
+    const std::vector<std::string>& wrap_text(const std::string& text, int size, float spacing,
+                                              float max_width) const;
     void push_constants(const job::Transform& transform, float alpha, bool use_mask = false,
                         const float* multiply = nullptr, const float* screen = nullptr,
                         bool inverted_mask = false, float radius = 0.0F, float width = 0.0F,
@@ -1073,6 +1181,12 @@ class Renderer {
     void draw_quad(VkDeviceSize offset, std::uint32_t vertex_count, VkDescriptorSet descriptor);
 
     void destroy();
+    /// 丢掉所有 asset 相关的 GPU 资源 (换项目/文件被改时)。
+    void release_assets();
+    /// 记录一个已加载文件的修改时间/大小, 供下次导出校验。
+    void remember_asset(const std::filesystem::path& path);
+    /// 上次记录过的资源是否全部没变。
+    [[nodiscard]] bool assets_unchanged() const;
 
     VkInstance instance_ = VK_NULL_HANDLE;
     VkPhysicalDevice physical_ = VK_NULL_HANDLE;
@@ -1112,7 +1226,12 @@ class Renderer {
     VkImageLayout layer_msaa_layout_ = VK_IMAGE_LAYOUT_UNDEFINED;
 
     /// 滤镜链的中间目标 (复用, 首次有滤镜时创建)。
-    std::array<FilterTarget, 4> filter_targets_{};
+    /// 滤镜链的中间目标; 只有真正跑滤镜时才创建。
+    ///
+    /// 3 张是实测的最小值: 泛光子链同时需要"原图 / 模糊输入 / 输出"三张
+    /// (`run_filter_chain` 的 acquire/release 也是按这个上限写的), 4K SSAA 2x 下
+    /// 每张 132 MB, 少一张就少 132 MB 显存。
+    std::array<FilterTarget, 3> filter_targets_{};
     bool filter_targets_ready_ = false;
     /// SSAA 的降采样目标; 输出尺寸, 只在 render_scale_ > 1 时存在。
     FilterTarget output_target_;
@@ -1216,13 +1335,48 @@ class Renderer {
     /// 每帧给每个 FigureKey 分配一个稳定的层号，替代每 drawable 拼字符串。
     std::size_t mesh_layer_counter_ = 0;
 
+    /// 带 LRU 时间戳的 GPU 纹理缓存条目。
+    ///
+    /// 长片会换很多背景/立绘；没有上限时解码后的 RGBA 会一直堆在显存里
+    /// (200 张 1440p 背景约 2.9 GB)。每帧开始时按字节预算淘汰本轮没用到的条目。
+    struct CachedImage {
+        GpuImage image;
+        std::uint64_t last_used = 0;
+    };
+    /// 视频解码器同理：只保留最近用到的几个，避免每个 `playVideo` 的文件都常驻。
+    struct CachedDecoder {
+        std::unique_ptr<media::VideoDecoder> decoder;
+        std::uint64_t last_used = 0;
+    };
+
     TextAtlas text_;
     GpuImage solid_;
     GpuImage rounded_;
-    std::map<std::string, GpuImage> images_;
-    std::map<std::string, GpuImage> live2d_textures_;
+    std::map<std::string, CachedImage> images_;
+    std::map<std::string, CachedImage> live2d_textures_;
     std::map<std::string, std::unique_ptr<live2d::Model>> live2d_models_;
-    std::map<std::string, std::unique_ptr<media::VideoDecoder>> video_decoders_;
+    std::map<std::string, CachedDecoder> video_decoders_;
+    std::uint64_t image_bytes_ = 0;
+    std::uint64_t live2d_bytes_ = 0;
+
+    /// 导出之间复用渲染器时用来判断"资源有没有被改过": 加载过的文件 → 修改时间/大小。
+    /// 下次导出开始时逐个 stat, 有任何变化就整批丢掉缓存 (宁可重解码, 也不拿旧画面出片)。
+    struct AssetStamp {
+        std::filesystem::file_time_type write_time{};
+        std::uintmax_t size = 0;
+    };
+    std::map<std::string, AssetStamp> asset_stamps_;
+    std::string cache_project_root_;
+    /// `init` 成功后的重建键: 尺寸或抗锯齿档不同就必须重建设备与管线。
+    bool initialized_ = false;
+    int antialias_mode_ = 0;
+    /// 当前字体文件与它的修改时间; 同一个文件不重复读盘, 也不再重置字形图集。
+    std::filesystem::path font_path_;
+    std::filesystem::file_time_type font_write_time_{};
+    /// 递增的帧序号，用作缓存的 LRU 时间戳。
+    std::uint64_t frame_serial_ = 0;
+    /// 淘汰必须发生在两帧之间（上一帧的 GPU 工作已经 fence 完成），不能在构建当前帧时做。
+    void evict_image_caches();
     /// 当前视频帧纹理；跨帧复用，避免每个视频帧都重新分配 image/descriptor。
     GpuImage video_image_;
     /// 按 z-index 预排序的立绘轨道；plan 在导出期间不变。
@@ -1265,9 +1419,108 @@ VkFormat Renderer::choose_stencil_format() const {
     return VK_FORMAT_UNDEFINED;
 }
 
+void Renderer::remember_asset(const std::filesystem::path& path) {
+    std::error_code code;
+    const auto write_time = std::filesystem::last_write_time(path, code);
+    if (code) {
+        return;
+    }
+    const std::uintmax_t size = std::filesystem::file_size(path, code);
+    asset_stamps_[to_utf8(path)] = AssetStamp{write_time, code ? 0 : size};
+}
+
+bool Renderer::assets_unchanged() const {
+    for (const auto& [path, stamp] : asset_stamps_) {
+        std::error_code code;
+        const auto write_time = std::filesystem::last_write_time(from_utf8(path), code);
+        if (code || write_time != stamp.write_time) {
+            return false;
+        }
+        const std::uintmax_t size = std::filesystem::file_size(from_utf8(path), code);
+        if (code || size != stamp.size) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Renderer::release_assets() {
+    for (auto& [key, cached] : images_) {
+        (void)key;
+        destroy_image(cached.image);
+    }
+    images_.clear();
+    for (auto& [key, cached] : live2d_textures_) {
+        (void)key;
+        destroy_image(cached.image);
+    }
+    live2d_textures_.clear();
+    live2d_models_.clear();
+    video_decoders_.clear();
+    image_bytes_ = 0;
+    live2d_bytes_ = 0;
+    // mask surface 的 view 被 texture 的 descriptor 引用, 跟着一起丢。
+    for (auto& [key, surface] : mask_surfaces_) {
+        (void)key;
+        if (surface.view != VK_NULL_HANDLE) {
+            vkDestroyImageView(device_, surface.view, nullptr);
+        }
+        if (surface.image != VK_NULL_HANDLE) {
+            vkDestroyImage(device_, surface.image, nullptr);
+        }
+        if (surface.memory != VK_NULL_HANDLE) {
+            vkFreeMemory(device_, surface.memory, nullptr);
+        }
+    }
+    mask_surfaces_.clear();
+    mask_draw_descriptors_.clear();
+    asset_stamps_.clear();
+}
+
+bool Renderer::reset_for_export(const job::Plan& plan, std::string& error) {
+    if (!initialized_) {
+        error = "渲染器尚未初始化";
+        return false;
+    }
+    // 上一次导出可能中途被取消, 还留着一帧没读完; 先让 GPU 收尾再动缓存。
+    if (frame_pending_) {
+        if (!ok(vkWaitForFences(device_, 1, &fence_, VK_TRUE, UINT64_MAX), "等待上一帧 fence",
+                error)) {
+            return false;
+        }
+        if (!ok(vkResetFences(device_, 1, &fence_), "重置 fence", error)) {
+            return false;
+        }
+        frame_pending_ = false;
+    }
+    context_ = nullptr;
+    const bool same_project = cache_project_root_ == plan.project_root;
+    if (!same_project || !assets_unchanged()) {
+        if (!ok(vkDeviceWaitIdle(device_), "等待 GPU 空闲", error)) {
+            return false;
+        }
+        release_assets();
+    }
+    cache_project_root_ = plan.project_root;
+    // 视频解码器每次重建: 文件可能被换过, 而且它们持有 MF 会话与文件句柄。
+    video_decoders_.clear();
+    return true;
+}
+
 bool Renderer::init(const job::Plan& plan, int antialias_mode, std::string& error) {
     // Rust 已把脚本坐标缩放到输出尺寸；stage_* 是布局/NDC 空间，render_* 是附件尺寸，
     // output_* 是回读/编码尺寸。SSAA 2x 时 render_* 是 output_* 的两倍。
+    //
+    // 连续导出之间复用同一个实例: 尺寸与抗锯齿档没变时设备/管线/字体/贴图都不动,
+    // 切档或换分辨率才整台重建 (setup 实测 ~80ms, Live2D 模型加载另有数百毫秒)。
+    if (initialized_ && stage_w_ == plan.stage_w && stage_h_ == plan.stage_h &&
+        output_w_ == plan.output_w && output_h_ == plan.output_h &&
+        antialias_mode_ == antialias_mode) {
+        return true;
+    }
+    if (initialized_ || device_ != VK_NULL_HANDLE) {
+        destroy();
+    }
     stage_w_ = plan.stage_w;
     stage_h_ = plan.stage_h;
     output_w_ = plan.output_w;
@@ -1306,6 +1559,8 @@ bool Renderer::init(const job::Plan& plan, int antialias_mode, std::string& erro
         destroy();
         return false;
     }
+    antialias_mode_ = antialias_mode;
+    initialized_ = true;
     return true;
 }
 
@@ -1328,18 +1583,35 @@ bool Renderer::prepare(const job::Plan& plan, const run::Context& context, std::
     // 与绘制时同一个取法, 保证烘焙的阴影半径与实际需求一致。
     shadow_blur_px_ = std::clamp(
         ui_style_.text_shadow_blur * ui_style_.text_scale * ui_style_.scale, 0.0F, 24.0F);
-    for (const auto& video : plan.videos) {
-        if (video_decoder(plan, video.path, error) == nullptr) {
-            return false;
-        }
-    }
+    // 视频解码器在第一次真正用到时才打开：长片里可能有很多 `playVideo`，
+    // 提前把每个文件的 MF 会话都建起来既慢又占内存。
     if (!plan.ui_enabled) {
         return true;
     }
     if (!load_font(project_root, error)) {
         return false;
     }
+    if (prepare_text(plan, error)) {
+        return true;
+    }
+    // 跨导出复用同一个字形图集, 换过项目/字号之后可能被塞满; 清空重烘一次再试。
+    if (error != "字体图集空间不足") {
+        return false;
+    }
+    reset_glyph_atlas();
+    error.clear();
     return prepare_text(plan, error);
+}
+void Renderer::reset_glyph_atlas() {
+    if (text_.image.image != VK_NULL_HANDLE) {
+        destroy_image(text_.image);
+    }
+    text_.pixels.assign(static_cast<std::size_t>(kAtlasSize) * kAtlasSize, 0);
+    text_.glyphs.clear();
+    text_.pen_x = 0;
+    text_.pen_y = 0;
+    text_.row_height = 0;
+    text_.dirty = true;
 }
 bool Renderer::load_font(const std::filesystem::path& project_root, std::string& error) {
     std::vector<std::filesystem::path> candidates;
@@ -1374,6 +1646,19 @@ bool Renderer::load_font(const std::filesystem::path& project_root, std::string&
     font_is_bold_ = selected_name.find("bd") != std::string::npos ||
                     selected_name.find("bold") != std::string::npos;
 
+    // 连续导出复用渲染器时, 同一个字体文件不用重读 (~20MB) 也不用重烘字形。
+    std::error_code stamp_code;
+    const auto write_time = std::filesystem::last_write_time(selected, stamp_code);
+    if (!stamp_code && selected == font_path_ && write_time == font_write_time_ &&
+        text_.font_data.size() > 0) {
+        return true;
+    }
+    // 字体换了 (或文件被改过): 旧字形的 UV 指向旧图集, 只能整体作废后重烘。
+    if (text_.image.image != VK_NULL_HANDLE) {
+        destroy_image(text_.image);
+    }
+    text_ = TextAtlas{};
+
     std::ifstream input(selected, std::ios::binary | std::ios::ate);
     if (!input) {
         error = "无法打开字体: " + to_utf8(selected);
@@ -1399,6 +1684,8 @@ bool Renderer::load_font(const std::filesystem::path& project_root, std::string&
         return false;
     }
     text_.pixels.assign(static_cast<std::size_t>(kAtlasSize) * kAtlasSize, 0);
+    font_path_ = selected;
+    font_write_time_ = stamp_code ? std::filesystem::file_time_type{} : write_time;
     return true;
 }
 
@@ -1617,7 +1904,14 @@ bool Renderer::prepare_text(const job::Plan& plan, std::string& error) {
     // 电影模式字幕固定用 medium 的 250%, 与 `textboxFilm.module.scss` 一致。
     const int film_size = std::max(
         12, static_cast<int>(std::lround(25.6F * 2.5F * ui_style_.scale * ui_font_scale_)));
+    // 只有真会出现电影模式时才按 film 字号再烘一轮: 全部台词再来一遍,
+    // 图集占用几乎翻倍, 而 `film_enabled_at` 在没有任何 enabled 关键帧时永远是 false。
+    const bool film_mode_used = std::any_of(plan.film.begin(), plan.film.end(),
+                                            [](const job::FilmKey& key) { return key.enabled; });
     for (const auto& segment : plan.texts) {
+        if (!film_mode_used) {
+            break;
+        }
         for (const auto& line : segment.lines) {
             if (!add(line_text(line), film_size)) {
                 return false;
@@ -2378,20 +2672,17 @@ bool Renderer::create_smaa_luts(std::string& error) {
         {"smaa_search.png", &smaa_search_, false},
     };
     for (const auto& spec : specs) {
-        const assets::EmbeddedAsset* asset = assets::find(spec.name);
-        if (asset == nullptr) {
-            error = std::string("缺少内嵌素材: ") + spec.name;
+        const media::Image* cached = embedded_image(spec.name, error);
+        if (cached == nullptr) {
             return false;
         }
-        media::Image decoded;
-        if (!media::decode_image_bytes(asset->data, asset->size, decoded, error)) {
-            return false;
-        }
-        if (decoded.width == 0 || decoded.height == 0) {
+        if (cached->width == 0 || cached->height == 0) {
             error = std::string("内嵌素材尺寸无效: ") + spec.name;
             return false;
         }
-        // area 表要双通道 (R/G 各一路覆盖度), search 表只需要 R。
+        // area 表要双通道 (R/G 各一路覆盖度), search 表只需要 R。复制一份再改通道,
+        // 进程级缓存本体不能被就地改写。
+        media::Image decoded = *cached;
         if (!spec.two_channel) {
             for (std::size_t index = 0; index < decoded.pixels.size(); index += 4) {
                 const std::uint8_t value = decoded.pixels[index];
@@ -2401,9 +2692,6 @@ bool Renderer::create_smaa_luts(std::string& error) {
         }
         if (!upload_pixels(decoded.width, decoded.height, decoded.pixels, *spec.image, error)) {
             return false;
-        }
-        if (!spec.two_channel) {
-            // rgb 通道留原值, alpha 会被 shader 忽略; 这里不额外处理。
         }
     }
     return true;
@@ -2422,16 +2710,11 @@ bool Renderer::create_particle_textures(std::string& error) {
         {"particle_cherry.png", &particle_cherry_},
     };
     for (const auto& spec : specs) {
-        const assets::EmbeddedAsset* asset = assets::find(spec.name);
-        if (asset == nullptr) {
-            error = std::string("缺少内嵌素材: ") + spec.name;
+        const media::Image* decoded = embedded_image(spec.name, error);
+        if (decoded == nullptr) {
             return false;
         }
-        media::Image decoded;
-        if (!media::decode_image_bytes(asset->data, asset->size, decoded, error)) {
-            return false;
-        }
-        if (!upload_pixels(decoded.width, decoded.height, decoded.pixels, *spec.image, error)) {
+        if (!upload_pixels(decoded->width, decoded->height, decoded->pixels, *spec.image, error)) {
             return false;
         }
     }
@@ -3363,7 +3646,8 @@ bool Renderer::upload_image(const std::filesystem::path& path, GpuImage& gpu, st
 
 GpuImage* Renderer::image_for(const job::Plan& plan, const std::string& asset, std::string& error) {
     if (const auto found = images_.find(asset); found != images_.end()) {
-        return &found->second;
+        found->second.last_used = frame_serial_;
+        return &found->second.image;
     }
     const auto info = plan.assets.find(asset);
     if (info == plan.assets.end()) {
@@ -3379,9 +3663,11 @@ GpuImage* Renderer::image_for(const job::Plan& plan, const std::string& asset, s
         destroy_image(gpu);
         return nullptr;
     }
-    const auto [it, inserted] = images_.emplace(asset, gpu);
+    image_bytes_ += static_cast<std::uint64_t>(gpu.width) * gpu.height * 4;
+    remember_asset(path);
+    const auto [it, inserted] = images_.emplace(asset, CachedImage{gpu, frame_serial_});
     (void)inserted;
-    return &it->second;
+    return &it->second.image;
 }
 
 media::VideoDecoder* Renderer::video_decoder(const job::Plan& plan, const std::string& asset,
@@ -3392,15 +3678,17 @@ media::VideoDecoder* Renderer::video_decoder(const job::Plan& plan, const std::s
     }
     const std::string key = to_utf8(path);
     if (const auto found = video_decoders_.find(key); found != video_decoders_.end()) {
-        return found->second.get();
+        found->second.last_used = frame_serial_;
+        return found->second.decoder.get();
     }
     auto decoder = std::make_unique<media::VideoDecoder>();
     if (!decoder->open(path, error)) {
         return nullptr;
     }
-    const auto [it, inserted] = video_decoders_.emplace(key, std::move(decoder));
+    const auto [it, inserted] =
+        video_decoders_.emplace(key, CachedDecoder{std::move(decoder), frame_serial_});
     (void)inserted;
-    return it->second.get();
+    return it->second.decoder.get();
 }
 
 const job::VideoSegment* Renderer::video_at(const job::Plan& plan, std::uint64_t t_us) const {
@@ -3415,16 +3703,54 @@ const job::VideoSegment* Renderer::video_at(const job::Plan& plan, std::uint64_t
 GpuImage* Renderer::live2d_texture(const std::filesystem::path& path, std::string& error) {
     const std::string key = to_utf8(path);
     if (const auto found = live2d_textures_.find(key); found != live2d_textures_.end()) {
-        return &found->second;
+        found->second.last_used = frame_serial_;
+        return &found->second.image;
     }
     GpuImage gpu;
     if (!upload_image(path, gpu, error)) {
         destroy_image(gpu);
         return nullptr;
     }
-    const auto [it, inserted] = live2d_textures_.emplace(key, gpu);
+    live2d_bytes_ += static_cast<std::uint64_t>(gpu.width) * gpu.height * 4;
+    remember_asset(path);
+    const auto [it, inserted] = live2d_textures_.emplace(key, CachedImage{gpu, frame_serial_});
     (void)inserted;
-    return &it->second;
+    return &it->second.image;
+}
+
+void Renderer::evict_image_caches() {
+    const auto evict = [&](auto& cache, std::uint64_t& bytes, std::uint64_t budget) {
+        while (bytes > budget) {
+            auto victim = cache.end();
+            for (auto it = cache.begin(); it != cache.end(); ++it) {
+                // 本帧刚用过的纹理还有 DrawItem 的 descriptor 指向它，不能删。
+                if (it->second.last_used == frame_serial_) {
+                    continue;
+                }
+                if (victim == cache.end() || it->second.last_used < victim->second.last_used) {
+                    victim = it;
+                }
+            }
+            if (victim == cache.end()) {
+                break;
+            }
+            bytes -= static_cast<std::uint64_t>(victim->second.image.width) *
+                     victim->second.image.height * 4;
+            destroy_image(victim->second.image);
+            cache.erase(victim);
+        }
+    };
+    evict(images_, image_bytes_, kImageCacheBudget);
+    evict(live2d_textures_, live2d_bytes_, kLive2dCacheBudget);
+
+    // 解码器本身不大，但每个都持有两帧视频画面；只保留最近两秒用到的。
+    for (auto it = video_decoders_.begin(); it != video_decoders_.end();) {
+        if (frame_serial_ > it->second.last_used + kDecoderRetentionFrames) {
+            it = video_decoders_.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 bool Renderer::ensure_core(std::string& error) {
@@ -3479,13 +3805,24 @@ bool Renderer::ensure_live2d_model(const job::Plan& plan, const std::string& ass
         return false;
     }
     auto loaded = std::make_unique<live2d::Model>();
+    const auto load_started = std::chrono::steady_clock::now();
     if (!loaded->load(core_api_, path, error)) {
         return false;
     }
+    log::info("live2d: 加载模型 " + asset + " 耗时 " +
+              std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::steady_clock::now() - load_started)
+                                 .count()) +
+              "ms");
     for (const auto& texture_path : loaded->textures()) {
         if (live2d_texture(texture_path, error) == nullptr) {
             return false;
         }
+    }
+    // 记住 model3/moc3/贴图/motion/expression/physics 的修改时间: 下次导出时任何一个
+    // 变了就整批丢掉缓存 (Live2D 素材在编辑器里边改边导出很常见)。
+    for (const auto& source : loaded->sources()) {
+        remember_asset(source);
     }
     live2d_models_.emplace(asset, std::move(loaded));
     model = live2d_models_.at(asset).get();
@@ -3577,10 +3914,26 @@ bool Renderer::build_live2d_mesh(const job::Plan& plan, const job::FigureKey& ke
     if (!key.live2d) {
         return true;
     }
+    // `WEBGAL_RENDER_PROFILE=1` 时把这一段拆开计时。`model=` 是首次用到模型时的加载
+    // (解析 moc3 + 上传贴图, 实测数百毫秒), 它会落在开头那一帧上, 看 profile 时别
+    // 把它当成每帧成本。
+    const bool profile_live2d = std::getenv("WEBGAL_RENDER_PROFILE") != nullptr;
+    const auto total_started = std::chrono::steady_clock::now();
+    const auto micros = [](auto from, auto to) {
+        return static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(to - from).count());
+    };
+    std::uint64_t local_update = 0;
+    std::uint64_t local_mask = 0;
+    std::uint64_t local_vertex = 0;
+    std::uint64_t local_texture = 0;
+    std::uint64_t local_model = 0;
     live2d::Model* model = nullptr;
+    const auto model_started = std::chrono::steady_clock::now();
     if (!ensure_live2d_model(plan, *key.live2d, model, error)) {
         return false;
     }
+    local_model = micros(model_started, std::chrono::steady_clock::now());
     const std::size_t layer = mesh_layer_counter_++;
     float mouth = 0.0F;
     if (active_text != nullptr && active_text->figure.has_value() &&
@@ -3658,9 +4011,13 @@ bool Renderer::build_live2d_mesh(const job::Plan& plan, const job::FigureKey& ke
     }
 
     const float absolute_time = static_cast<float>(t_us) / 1000000.0F;
+    const auto update_started = std::chrono::steady_clock::now();
     if (!model->apply_pose_blend(core_api_, previous_expression, current_expression, current_motion,
                                  pose_time, blend, mouth, blink, focus, absolute_time, error)) {
         return false;
+    }
+    if (profile_live2d) {
+        local_update += micros(update_started, std::chrono::steady_clock::now());
     }
 
     const auto canvas_w = model->canvas_size().x;
@@ -3690,7 +4047,14 @@ bool Renderer::build_live2d_mesh(const job::Plan& plan, const job::FigureKey& ke
             static_cast<std::size_t>(drawable.texture) >= model->textures().size()) {
             continue;
         }
-        GpuImage* texture = live2d_texture(model->textures()[drawable.texture], error);
+        GpuImage* texture = nullptr;
+        if (profile_live2d) {
+            const auto texture_started = std::chrono::steady_clock::now();
+            texture = live2d_texture(model->textures()[drawable.texture], error);
+            local_texture += micros(texture_started, std::chrono::steady_clock::now());
+        } else {
+            texture = live2d_texture(model->textures()[drawable.texture], error);
+        }
         if (texture == nullptr) {
             return false;
         }
@@ -3731,6 +4095,7 @@ bool Renderer::build_live2d_mesh(const job::Plan& plan, const job::FigureKey& ke
                                            py / static_cast<float>(plan.stage_h));
         };
 
+        const auto mask_started = std::chrono::steady_clock::now();
         if (draw.mask_count > 0 && draw.masks != nullptr) {
             draw.mask_surface =
                 ensure_mask_surface(draw.asset, figure_id, drawable.original_index, error);
@@ -3810,6 +4175,10 @@ bool Renderer::build_live2d_mesh(const job::Plan& plan, const job::FigureKey& ke
             }
         }
 
+        if (profile_live2d) {
+            local_mask += micros(mask_started, std::chrono::steady_clock::now());
+        }
+        const auto vertex_started = std::chrono::steady_clock::now();
         for (int i = 0; i < drawable.vertex_count; ++i) {
             const auto& position = drawable.positions[i];
             const auto& uv = drawable.uvs[i];
@@ -3831,7 +4200,22 @@ bool Renderer::build_live2d_mesh(const job::Plan& plan, const job::FigureKey& ke
         for (int index = 0; index < drawable.index_count; ++index) {
             indices.push_back(static_cast<std::uint32_t>(drawable.indices[index]));
         }
+        if (profile_live2d) {
+            local_vertex += micros(vertex_started, std::chrono::steady_clock::now());
+            g_profile.live2d_vertices += static_cast<std::uint64_t>(drawable.vertex_count);
+        }
         draws.push_back(draw);
+    }
+    if (profile_live2d) {
+        const auto total = micros(total_started, std::chrono::steady_clock::now());
+        const auto accounted =
+            local_model + local_update + local_mask + local_vertex + local_texture;
+        g_profile.live2d_model_us += local_model;
+        g_profile.live2d_update_us += local_update;
+        g_profile.live2d_mask_us += local_mask;
+        g_profile.live2d_vertex_us += local_vertex;
+        g_profile.live2d_texture_us += local_texture;
+        g_profile.live2d_other_us += total > accounted ? total - accounted : 0;
     }
     return true;
 }
@@ -4259,7 +4643,7 @@ void Renderer::append_text(std::vector<DrawItem>& items, const std::string& text
                            float baseline, int size, float alpha, std::size_t& revealed,
                            std::size_t reveal_count, const std::array<float, 4>& color,
                            bool outline, float spacing, bool center, float slant) {
-    const auto codepoints = utf8_codepoints(text);
+    const auto& codepoints = text_codepoints(text);
     float width = 0.0F;
     for (const int codepoint : codepoints) {
         const auto found = text_.glyphs.find({codepoint, size});
@@ -4358,11 +4742,9 @@ void Renderer::append_text(std::vector<DrawItem>& items, const std::string& text
             }
             if (bold > 0.0F) {
                 const float half = bold * 0.5F;
-                for (int direction = 0; direction < 8; ++direction) {
-                    const float angle =
-                        static_cast<float>(direction) * 3.14159265358979323846F / 4.0F;
-                    add_glyph(glyph, left + std::cos(angle) * half, top + std::sin(angle) * half,
-                              color, paint_alpha, 1);
+                for (const auto& direction : text_directions().bold) {
+                    add_glyph(glyph, left + direction[0] * half, top + direction[1] * half, color,
+                              paint_alpha, 1);
                 }
             }
             if (stroke > 0.0F) {
@@ -4371,17 +4753,13 @@ void Renderer::append_text(std::vector<DrawItem>& items, const std::string& text
                 // 让轮廓在缩放/编码后仍然是黑的。
                 const std::array<float, 4> stroke_color{0.0F, 0.0F, 0.0F, 1.0F};
                 const float radius = stroke * 0.62F;
-                constexpr int kSteps = 18;
                 for (int pass = 0; pass < 2; ++pass) {
                     for (int ring = 0; ring < 3; ++ring) {
                         const float distance =
                             radius * (ring == 0 ? 1.0F : (ring == 1 ? 0.72F : 0.42F));
-                        for (int direction = 0; direction < kSteps; ++direction) {
-                            const float angle = static_cast<float>(direction) * 2.0F *
-                                                3.14159265358979323846F /
-                                                static_cast<float>(kSteps);
-                            add_glyph(glyph, left + std::cos(angle) * distance,
-                                      top + std::sin(angle) * distance, stroke_color, alpha, 2);
+                        for (const auto& direction : text_directions().stroke) {
+                            add_glyph(glyph, left + direction[0] * distance,
+                                      top + direction[1] * distance, stroke_color, alpha, 2);
                         }
                     }
                 }
@@ -4401,10 +4779,23 @@ void Renderer::append_text(std::vector<DrawItem>& items, const std::string& text
     }
 }
 
+const std::vector<int>& Renderer::text_codepoints(const std::string& text) const {
+    if (const auto found = text_.codepoints.find(text); found != text_.codepoints.end()) {
+        return found->second;
+    }
+    // 只清自己这张表: `wrap_text` 返回的引用可能正被调用方遍历, 半路清掉会变成悬垂引用。
+    if (text_.codepoints.size() >= kTextCacheEntries) {
+        text_.codepoints.clear();
+    }
+    const auto [iterator, inserted] = text_.codepoints.emplace(text, utf8_codepoints(text));
+    (void)inserted;
+    return iterator->second;
+}
+
 float Renderer::measure_text(const std::string& text, int size, float spacing) const {
     float width = 0.0F;
     bool first = true;
-    for (const int codepoint : utf8_codepoints(text)) {
+    for (const int codepoint : text_codepoints(text)) {
         const auto found = text_.glyphs.find({codepoint, size});
         if (found == text_.glyphs.end()) {
             continue;
@@ -4418,12 +4809,16 @@ float Renderer::measure_text(const std::string& text, int size, float spacing) c
     return width;
 }
 
-std::vector<std::string> Renderer::wrap_text(const std::string& text, int size, float spacing,
-                                             float max_width) const {
+const std::vector<std::string>& Renderer::wrap_text(const std::string& text, int size,
+                                                    float spacing, float max_width) const {
+    const WrapKey key{text, size, spacing, max_width};
+    if (const auto found = text_.wraps.find(key); found != text_.wraps.end()) {
+        return found->second;
+    }
     std::vector<std::string> rows;
     std::string row;
     float width = 0.0F;
-    for (const int codepoint : utf8_codepoints(text)) {
+    for (const int codepoint : text_codepoints(text)) {
         const auto found = text_.glyphs.find({codepoint, size});
         const float advance = found == text_.glyphs.end() ? 0.0F : found->second.advance;
         const bool needs_space = !row.empty();
@@ -4440,7 +4835,13 @@ std::vector<std::string> Renderer::wrap_text(const std::string& text, int size, 
     if (!row.empty() || rows.empty()) {
         rows.push_back(row);
     }
-    return rows;
+    // 缓存不是必须命中: 超过上限就清空重来 (这次清的是上一轮的行, 不在本次遍历范围内)。
+    if (text_.wraps.size() >= kTextCacheEntries) {
+        text_.wraps.clear();
+    }
+    const auto [iterator, inserted] = text_.wraps.emplace(key, std::move(rows));
+    (void)inserted;
+    return iterator->second;
 }
 
 void Renderer::push_constants(const job::Transform& transform, float alpha, bool use_mask,
@@ -4775,6 +5176,10 @@ void Renderer::draw_quad(VkDeviceSize offset, std::uint32_t vertex_count,
 }
 
 bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::string& error) {
+    // 上一帧的 GPU 工作已经 fence 完成（render_sequence 先 read_frame 再 submit），
+    // 所以这里可以安全淘汰本轮不会再用的纹理。
+    ++frame_serial_;
+    evict_image_caches();
     const bool profile = std::getenv("WEBGAL_RENDER_PROFILE") != nullptr;
     const int fxaa_mode = context_ == nullptr ? 1 : context_->fxaa_mode;
     const bool no_fxaa = fxaa_mode <= 0;
@@ -5503,15 +5908,9 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
         stencil_attachment.clearValue.depthStencil.depth = 1.0F;
         stencil_attachment.clearValue.depthStencil.stencil = 0;
 
-        if (msaa_) {
-            // 多采样附件不能直接回读/采样: 每个 pass 结束时 resolve 到输出尺寸的目标,
-            // 最后一帧结束时的那次 resolve 就是最终画面。
-            // resolveMode 必须显式写 AVERAGE: 结构体清零时它是 VK_RESOLVE_MODE_NONE,
-            // 表现是"画面正确但边缘一点没变", 很容易误判成 MSAA 没生效。
-            color.resolveImageView = output_target_.view;
-            color.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-            color.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
-        }
+        // MSAA 的 resolve 不在这里做: 多采样附件不能直接回读/采样, 但整帧只需要在
+        // 收尾时 resolve 一次 (见下方的 `vkCmdResolveImage`), 每个 pass 都 resolve 一遍
+        // 等于一帧多做最多 7 次整帧拷贝。
         VkRenderingInfo rendering{};
         rendering.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
         rendering.renderArea = {{0, 0}, {render_w_, render_h_}};
@@ -5715,9 +6114,9 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
         if (!create_filter_targets(error)) {
             return false;
         }
-        std::array<bool, 4> used{};
+        std::array<bool, 3> used{};
         const auto acquire = [&]() -> int {
-            for (int slot = 0; slot < 4; ++slot) {
+            for (int slot = 0; slot < 3; ++slot) {
                 if (!used[slot]) {
                     used[slot] = true;
                     return slot;
@@ -5882,7 +6281,7 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
     };
 
     if (msaa_) {
-        // 每个 pass 结束时都 resolve 到输出目标, 所以它必须在场景 pass 之前就绪。
+        // 收尾时要把场景 resolve 到输出目标, 叠层也画在它上面, 所以先建好。
         if (!create_output_target(error)) {
             return false;
         }
@@ -6123,11 +6522,37 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
         draw_overlays_on_output();
         readback_output();
     } else if (msaa_) {
-        // 场景已经在最后一个 pass 结束时 resolve 到输出目标, 这里只叠 UI/视频再回读。
+        // 场景在整帧最后一次 pass 之后才 resolve: 之前每个 pass 结束时都带 resolve,
+        // 一帧最多 7 次整帧 resolve (4K 每次约 8 MB 读 + 8 MB 写)。
         if (!output_target_ready_) {
             error = "MSAA 的输出目标未创建";
             return false;
         }
+        transition(target_, target_layout_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        target_layout_ = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        transition(output_target_.image, output_target_.layout,
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+                   VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        output_target_.layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        VkImageResolve resolve{};
+        resolve.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        resolve.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        resolve.extent = {output_w_, output_h_, 1};
+        vkCmdResolveImage(command_, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                          output_target_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &resolve);
+        // 下一帧的 pass 仍把 target_ 当颜色附件写, 叠层则要 output_target_ 回到颜色附件。
+        transition(target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT,
+                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+        target_layout_ = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        transition(output_target_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                   VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
+                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+        output_target_.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         draw_overlays_on_output();
         readback_output();
     } else if (smaa_) {
@@ -6391,19 +6816,12 @@ void Renderer::destroy() {
     if (device_ != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_);
     }
-    for (auto& [key, image] : images_) {
-        (void)key;
-        destroy_image(image);
-    }
-    for (auto& [key, image] : live2d_textures_) {
-        (void)key;
-        destroy_image(image);
-    }
-    live2d_models_.clear();
-    video_decoders_.clear();
-    images_.clear();
-    live2d_textures_.clear();
+    release_assets();
     destroy_image(text_.image);
+    // 字体图集与字形缓存跟设备一起丢: 下次 `init` 之后会重新读字体。
+    text_ = TextAtlas{};
+    font_path_.clear();
+    font_write_time_ = {};
     destroy_image(solid_);
     destroy_image(rounded_);
     destroy_image(video_image_);
@@ -6414,19 +6832,6 @@ void Renderer::destroy() {
         if (pipeline_ != VK_NULL_HANDLE) {
             vkDestroyPipeline(device_, pipeline_, nullptr);
         }
-        for (auto& [key, surface] : mask_surfaces_) {
-            (void)key;
-            if (surface.view != VK_NULL_HANDLE) {
-                vkDestroyImageView(device_, surface.view, nullptr);
-            }
-            if (surface.image != VK_NULL_HANDLE) {
-                vkDestroyImage(device_, surface.image, nullptr);
-            }
-            if (surface.memory != VK_NULL_HANDLE) {
-                vkFreeMemory(device_, surface.memory, nullptr);
-            }
-        }
-        mask_surfaces_.clear();
         if (pipeline_mask_fill_ != VK_NULL_HANDLE) {
             vkDestroyPipeline(device_, pipeline_mask_fill_, nullptr);
         }
@@ -6625,6 +7030,8 @@ void Renderer::destroy() {
         vkDestroyInstance(instance_, nullptr);
         instance_ = VK_NULL_HANDLE;
     }
+    initialized_ = false;
+    cache_project_root_.clear();
 }
 
 } // namespace
@@ -6709,18 +7116,33 @@ bool render_sequence(const job::Plan& plan, std::uint64_t start_us, std::uint64_
     const bool profile = std::getenv("WEBGAL_RENDER_PROFILE") != nullptr;
     const auto clock_now = [] { return std::chrono::steady_clock::now(); };
     const auto setup_started = clock_now();
-    Renderer renderer;
+    // 渲染器在进程内复用: 设备、管线、字体图集、Live2D 模型与已解码贴图都留在实例里,
+    // 连续导出只重建 plan 相关状态 (setup 实测 ~80ms, Live2D 模型加载另有数百毫秒)。
+    // 素材文件被改过时由 `reset_for_export` 整批丢弃, 不会拿旧画面出片。
+    static Renderer renderer;
+    static std::mutex renderer_mutex;
+    const std::lock_guard renderer_lock(renderer_mutex);
     if (!renderer.init(plan, context.fxaa_mode, error)) {
         return false;
     }
+    if (!renderer.reset_for_export(plan, error)) {
+        return false;
+    }
+    const auto init_finished = clock_now();
     if (!renderer.prepare(plan, context, error)) {
         return false;
     }
     if (profile) {
-        const auto setup_ms =
-            std::chrono::duration_cast<std::chrono::milliseconds>(clock_now() - setup_started)
-                .count();
-        log::info("profile: setup=" + std::to_string(setup_ms) + "ms");
+        // 分开报: `init` 是设备/管线/内嵌贴图, `prepare` 是字体、字形图集与 plan 相关状态;
+        // 想复用渲染器或复用字体时, 先看这两段各占多少。
+        const auto milliseconds = [&](auto from, auto to) {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count();
+        };
+        const auto setup_finished = clock_now();
+        log::info("profile: setup=" + std::to_string(milliseconds(setup_started, setup_finished)) +
+                  "ms (init=" + std::to_string(milliseconds(setup_started, init_finished)) +
+                  "ms prepare=" + std::to_string(milliseconds(init_finished, setup_finished)) +
+                  "ms)");
     }
     g_profile = {};
 
@@ -6797,26 +7219,36 @@ bool render_sequence(const job::Plan& plan, std::uint64_t start_us, std::uint64_
         const double frames = static_cast<double>(std::max<std::uint64_t>(1, frame_count));
         const double profiled = static_cast<double>(std::max<std::uint64_t>(1, g_profile.frames));
         std::ostringstream message;
-        message << "profile: frames=" << frame_count << " loop=" << elapsed << "ms draw="
-                << (static_cast<double>(g_profile.build_us + g_profile.submit_us +
-                                        g_profile.readback_us) /
-                    1000.0 / profiled)
-                << "ms/frame [build="
-                << (static_cast<double>(g_profile.build_us) / 1000.0 / profiled)
-                << " live2d=" << (static_cast<double>(g_profile.live2d_us) / 1000.0 / profiled)
-                << " text=" << (static_cast<double>(g_profile.text_us) / 1000.0 / profiled)
-                << " upload=" << (static_cast<double>(g_profile.upload_us) / 1000.0 / profiled)
-                << " video=" << (static_cast<double>(g_profile.video_us) / 1000.0 / profiled)
-                << " video_frames=" << g_profile.video_frames
-                << " submit=" << (static_cast<double>(g_profile.submit_us) / 1000.0 / profiled)
-                << " readback=" << (static_cast<double>(g_profile.readback_us) / 1000.0 / profiled)
-                << "] encode=" << (static_cast<double>(encode_us) / 1000.0 / frames)
-                << "ms/frame preview=" << (static_cast<double>(preview_us) / 1000.0 / frames)
-                << "ms/frame items=" << (static_cast<double>(g_profile.items) / profiled)
-                << " mesh=" << (static_cast<double>(g_profile.mesh_draws) / profiled)
-                << " masks=" << (static_cast<double>(g_profile.mask_surfaces) / profiled) << " fps="
-                << (static_cast<double>(frame_count) * 1000.0 /
-                    static_cast<double>(std::max<std::int64_t>(1, elapsed)));
+        message
+            << "profile: frames=" << frame_count << " loop=" << elapsed << "ms draw="
+            << (static_cast<double>(g_profile.build_us + g_profile.submit_us +
+                                    g_profile.readback_us) /
+                1000.0 / profiled)
+            << "ms/frame [build=" << (static_cast<double>(g_profile.build_us) / 1000.0 / profiled)
+            << " live2d=" << (static_cast<double>(g_profile.live2d_us) / 1000.0 / profiled)
+            << " [l2d_update="
+            << (static_cast<double>(g_profile.live2d_update_us) / 1000.0 / profiled)
+            << " l2d_mask=" << (static_cast<double>(g_profile.live2d_mask_us) / 1000.0 / profiled)
+            << " l2d_vertex="
+            << (static_cast<double>(g_profile.live2d_vertex_us) / 1000.0 / profiled)
+            << " l2d_texture="
+            << (static_cast<double>(g_profile.live2d_texture_us) / 1000.0 / profiled)
+            << " l2d_other=" << (static_cast<double>(g_profile.live2d_other_us) / 1000.0 / profiled)
+            << " l2d_model=" << (static_cast<double>(g_profile.live2d_model_us) / 1000.0 / profiled)
+            << " l2d_verts=" << (static_cast<double>(g_profile.live2d_vertices) / profiled) << "]"
+            << " text=" << (static_cast<double>(g_profile.text_us) / 1000.0 / profiled)
+            << " upload=" << (static_cast<double>(g_profile.upload_us) / 1000.0 / profiled)
+            << " video=" << (static_cast<double>(g_profile.video_us) / 1000.0 / profiled)
+            << " video_frames=" << g_profile.video_frames
+            << " submit=" << (static_cast<double>(g_profile.submit_us) / 1000.0 / profiled)
+            << " readback=" << (static_cast<double>(g_profile.readback_us) / 1000.0 / profiled)
+            << "] encode=" << (static_cast<double>(encode_us) / 1000.0 / frames)
+            << "ms/frame preview=" << (static_cast<double>(preview_us) / 1000.0 / frames)
+            << "ms/frame items=" << (static_cast<double>(g_profile.items) / profiled)
+            << " mesh=" << (static_cast<double>(g_profile.mesh_draws) / profiled)
+            << " masks=" << (static_cast<double>(g_profile.mask_surfaces) / profiled) << " fps="
+            << (static_cast<double>(frame_count) * 1000.0 /
+                static_cast<double>(std::max<std::int64_t>(1, elapsed)));
         log::info(message.str());
     }
     return true;

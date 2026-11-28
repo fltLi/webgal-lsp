@@ -46,6 +46,23 @@ pub struct VideoExportResult {
     pub bitrate_kbps: Option<u32>,
 }
 
+/// 与真实实现同名的结构化错误: 前端只读 `message` 时也能拿到字符串。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoExportError {
+    pub code: String,
+    pub message: String,
+}
+
+/// 未启用视频导出时预检同样不可用。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoExportPreflight {
+    pub duration_seconds: f64,
+    pub estimated_bytes: u64,
+    pub warnings: Vec<serde_json::Value>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoExportOptions {}
@@ -57,6 +74,12 @@ pub fn video_export_status() -> VideoExportStatus {
         live2d_core: false,
         live2d_path: None,
     }
+}
+
+/// 未启用视频导出时没有日志。
+#[tauri::command]
+pub fn video_export_log_path() -> Option<String> {
+    None
 }
 
 #[tauri::command]
@@ -84,6 +107,18 @@ pub fn video_route_preview(
 }
 
 #[tauri::command]
+pub async fn video_export_preflight(
+    _project_path: String,
+    _start_scene: Option<String>,
+    _options: Option<VideoExportOptions>,
+) -> Result<VideoExportPreflight, VideoExportError> {
+    Err(VideoExportError {
+        code: "unsupported".to_owned(),
+        message: UNSUPPORTED.to_owned(),
+    })
+}
+
+#[tauri::command]
 pub async fn export_video(
     _app: AppHandle,
     _state: State<'_, Arc<VideoExportState>>,
@@ -91,6 +126,9 @@ pub async fn export_video(
     _output_path: String,
     _start_scene: Option<String>,
     _options: Option<VideoExportOptions>,
-) -> Result<VideoExportResult, String> {
-    Err(UNSUPPORTED.to_owned())
+) -> Result<VideoExportResult, VideoExportError> {
+    Err(VideoExportError {
+        code: "unsupported".to_owned(),
+        message: UNSUPPORTED.to_owned(),
+    })
 }

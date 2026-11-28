@@ -28,9 +28,86 @@ pub(crate) fn is_moc3(path: &Path) -> bool {
         .is_some()
 }
 
+/// 读 model3.json 的 `FileReferences`；不是 moc3（没有 `Moc`）时返回 `None`。
+///
+/// 读不到文件时也返回 `None`：调用方已经会为"模型不存在 / 不是 moc3"报错，
+/// 这里不重复报错，也不把这类情况算成缺素材。
+fn model_references(path: &Path) -> Option<serde_json::Value> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let value = serde_json::from_str::<serde_json::Value>(&text).ok()?;
+    let references = value.get("FileReferences")?;
+    references.get("Moc")?.as_str()?;
+    Some(references.clone())
+}
+
+/// 把一组 model3.json 里写的 `File` 值筛成"指向不存在文件"的那部分。
+fn missing_files(base: &Path, files: impl Iterator<Item = String>) -> Vec<String> {
+    let mut missing: Vec<String> = files
+        .filter(|file| !file.is_empty() && !base.join(file).is_file())
+        .collect();
+    missing.sort();
+    missing.dedup();
+    missing
+}
+
+/// 列出 model3.json 的 `FileReferences.Motions` 里指向不存在文件的 motion。
+///
+/// 返回值是 model3.json 里写的原始 `File` 字符串（去重后排序）。只检查每个 motion
+/// 的第一条（与 C++ 侧 `Model::load` 一致：它也只加载 `entries[0]`）。
+pub(crate) fn missing_motions(path: &Path) -> Vec<String> {
+    let Some(references) = model_references(path) else {
+        return Vec::new();
+    };
+    let Some(motions) = references
+        .get("Motions")
+        .and_then(|motions| motions.as_object())
+    else {
+        return Vec::new();
+    };
+    let base = path.parent().unwrap_or_else(|| Path::new(""));
+    missing_files(
+        base,
+        motions
+            .values()
+            .filter_map(|entries| entries.as_array()?.first()?.get("File")?.as_str())
+            .map(str::to_owned),
+    )
+}
+
+/// 列出 `FileReferences.Expressions` 里指向不存在文件的表情。
+///
+/// 与 motion 同理：C++ 侧会跳过缺失的表情继续渲染，这里提前告诉用户。
+pub(crate) fn missing_expressions(path: &Path) -> Vec<String> {
+    let Some(references) = model_references(path) else {
+        return Vec::new();
+    };
+    let Some(expressions) = references
+        .get("Expressions")
+        .and_then(|expressions| expressions.as_array())
+    else {
+        return Vec::new();
+    };
+    let base = path.parent().unwrap_or_else(|| Path::new(""));
+    missing_files(
+        base,
+        expressions
+            .iter()
+            .filter_map(|expression| expression.get("File")?.as_str())
+            .map(str::to_owned),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 每个测试用自己的临时目录，避免并行执行时互相覆盖。
+    fn test_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("webgal-live2d-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
 
     #[test]
     fn distinguishes_cubism2_from_moc3() {
@@ -40,5 +117,38 @@ mod tests {
         std::fs::write(&path, r#"{"FileReferences":{"Moc":"model.moc3"}}"#).expect("write");
         assert!(is_moc3(&path));
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn reports_only_missing_motion_files() {
+        let dir = test_dir("motions");
+        let model = dir.join("model.model3.json");
+        std::fs::write(dir.join("exist.motion3.json"), "{}").expect("write motion");
+        std::fs::write(
+            &model,
+            r#"{"FileReferences":{"Moc":"model.moc3","Motions":{
+                "idle":[{"File":"exist.motion3.json"}],
+                "smile":[{"File":"missing.motion3.json"}]
+            }}}"#,
+        )
+        .expect("write model");
+        assert_eq!(
+            missing_motions(&model),
+            vec!["missing.motion3.json".to_owned()]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_motions_is_not_an_error() {
+        let dir = test_dir("empty-motions");
+        let model = dir.join("model.model3.json");
+        std::fs::write(
+            &model,
+            r#"{"FileReferences":{"Moc":"model.moc3","Motions":{}}}"#,
+        )
+        .expect("write model");
+        assert!(missing_motions(&model).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

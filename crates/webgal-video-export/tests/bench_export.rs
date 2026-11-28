@@ -23,7 +23,10 @@
 //! - `WEBGAL_BENCH_FXAA=off|standard|fast|ssaa2|msaa4|smaa`：选择抗锯齿档位；
 //! - `WEBGAL_BENCH_BITRATE=8000`：目标码率 (kbps)；
 //! - `WEBGAL_BENCH_ENCODER=mf|ffmpeg`：编码后端 (默认 Media Foundation)；
-//! - `WEBGAL_RENDER_PROFILE=1`：让渲染器额外打印分阶段耗时。
+//! - `WEBGAL_RENDER_PROFILE=1`：让渲染器额外打印分阶段耗时；
+//! - `WEBGAL_BENCH_REPEAT=3`：同一个进程里连续导出多次（第 2、3 次走渲染器复用路径）；
+//! - `WEBGAL_BENCH_MAX_PEAK_MB=400`：峰值工作集超过该值就让基准失败；
+//! - `WEBGAL_BENCH_MIN_FPS=60`：端到端吞吐低于该值就让基准失败。
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -103,7 +106,9 @@ fn bench_export() {
         options.config.disable_filters = true;
     }
 
+    let build_started = Instant::now();
     let mut plan = build_plan(&options).expect("编译计划");
+    let build_plan_ms = build_started.elapsed().as_secs_f64() * 1000.0;
     plan.meta.duration_us = ((seconds * 1_000_000.0) as u64).min(plan.meta.duration_us);
     let frames = plan.meta.duration_us * u64::from(plan.meta.fps_num)
         / (1_000_000 * u64::from(plan.meta.fps_den));
@@ -116,7 +121,11 @@ fn bench_export() {
         frames
     );
 
+    let map_started = Instant::now();
     let builder = from_plan(&plan).expect("映射计划");
+    let from_plan_ms = map_started.elapsed().as_secs_f64() * 1000.0;
+    // 计划编译与映射单独计时：优化音频/场景加载后要能看出是哪一段变了。
+    eprintln!("bench: phases build_plan={build_plan_ms:.1}ms from_plan={from_plan_ms:.1}ms");
     let keep_output = std::env::var_os("WEBGAL_BENCH_OUTPUT").map(PathBuf::from);
     let output = keep_output
         .clone()
@@ -150,17 +159,38 @@ fn bench_export() {
         preview_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     };
     let with_preview = std::env::var_os("WEBGAL_BENCH_PREVIEW").is_some();
+    // `WEBGAL_BENCH_REPEAT=3` 在同一个进程里连续导出多次: 第 1 次含初始化, 之后走
+    // 渲染器复用路径 (设备/管线/字体/已解码贴图都留着), 用来验收固定成本有没有降下来。
+    let repeats: usize = std::env::var("WEBGAL_BENCH_REPEAT")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1)
+        .max(1);
     let started = Instant::now();
-    let result = render(
-        &builder,
-        &render_options,
-        Callbacks {
-            progress: None,
-            preview: with_preview.then_some(&preview),
-            encoder: None,
-            cancel: None,
-        },
-    );
+    let mut last_result = None;
+    for repeat in 0..repeats {
+        let iteration_started = Instant::now();
+        let result = render(
+            &builder,
+            &render_options,
+            Callbacks {
+                progress: None,
+                preview: with_preview.then_some(&preview),
+                encoder: None,
+                cancel: None,
+            },
+        );
+        let failed = result.is_err();
+        last_result = Some(result);
+        eprintln!(
+            "bench: repeat {} {:.1}ms",
+            repeat,
+            iteration_started.elapsed().as_secs_f64() * 1000.0
+        );
+        if failed {
+            break;
+        }
+    }
     let elapsed = started.elapsed();
     let size = std::fs::metadata(&output)
         .map(|meta| meta.len())
@@ -168,13 +198,31 @@ fn bench_export() {
     if keep_output.is_none() {
         let _ = std::fs::remove_file(&output);
     }
+    let peak = peak_working_set_mb();
+    let fps = (frames * repeats as u64) as f64 / elapsed.as_secs_f64();
     eprintln!(
-        "bench: total={:.3}s fps={:.2} previews={} size={} peak_working_set_mb={:.1}",
+        "bench: total={:.3}s fps={:.2} repeats={} previews={} size={} peak_working_set_mb={:.1}",
         elapsed.as_secs_f64(),
-        frames as f64 / elapsed.as_secs_f64(),
+        fps,
+        repeats,
         preview_count.load(std::sync::atomic::Ordering::Relaxed),
         size,
-        peak_working_set_mb()
+        peak
     );
-    result.expect("导出失败");
+    // 可选阈值：CI/本地回归用，不设就只打印（机器差异大，默认不强制）。
+    if let Ok(limit) = std::env::var("WEBGAL_BENCH_MAX_PEAK_MB") {
+        let limit: f64 = limit.parse().expect("WEBGAL_BENCH_MAX_PEAK_MB");
+        assert!(
+            peak <= limit,
+            "峰值内存 {peak:.1} MB 超过阈值 {limit:.1} MB"
+        );
+    }
+    if let Ok(minimum) = std::env::var("WEBGAL_BENCH_MIN_FPS") {
+        let minimum: f64 = minimum.parse().expect("WEBGAL_BENCH_MIN_FPS");
+        assert!(
+            fps >= minimum,
+            "吞吐 {fps:.1} fps 低于阈值 {minimum:.1} fps"
+        );
+    }
+    last_result.expect("没有执行导出").expect("导出失败");
 }

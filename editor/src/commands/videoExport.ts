@@ -32,6 +32,42 @@ export interface VideoExportWarnings {
   total: number;
 }
 
+/** 预检结果：只编译计划，不渲染。 */
+export interface VideoExportPreflight {
+  /** 计划时长（秒）。 */
+  durationSeconds: number;
+  /** 预计产物字节数（按码率与时长估算）。 */
+  estimatedBytes: number;
+  warnings: VideoExportWarning[];
+}
+
+/**
+ * 导出失败的结构化错误。
+ *
+ * 以前前端靠 `String(error).includes('已取消')` 判断取消，文案一改就失效；
+ * 现在用 `code` 判断，`message` 只负责展示。
+ */
+export interface VideoExportError {
+  code: string;
+  message: string;
+}
+
+/** 从 invoke 的 rejection 里取出可读文案；兼容旧的纯字符串错误。 */
+export function videoExportErrorText(error: unknown): string {
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object' && 'message' in error) {
+    return String((error as { message: unknown }).message);
+  }
+  return String(error);
+}
+
+/** 是否因为用户取消而失败（取消不算错误，退回表单）。 */
+export function isVideoExportCancelled(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === 'cancelled'
+  );
+}
+
 export interface VideoExportStatus {
   /** 当前构建是否链接了渲染器。 */
   supported: boolean;
@@ -120,8 +156,30 @@ export function videoRoutePreview(
   });
 }
 
+/**
+ * 预检：只编译计划，返回时长、体积估算与编译期警告。
+ *
+ * 计划编译在惰性场景加载之后是毫秒级，所以设置页可以随参数改动反复调用它。
+ */
+export function videoExportPreflight(
+  projectPath: string,
+  startScene?: string,
+  options?: VideoExportOptions
+): Promise<VideoExportPreflight> {
+  return invoke<VideoExportPreflight>('video_export_preflight', {
+    projectPath,
+    startScene: startScene && startScene.length > 0 ? startScene : null,
+    options: options ?? null,
+  });
+}
+
 export function videoExportStatus(): Promise<VideoExportStatus> {
   return invoke<VideoExportStatus>('video_export_status');
+}
+
+/** 导出日志的固定路径；未启用视频导出时为 null。 */
+export function videoExportLogPath(): Promise<string | null> {
+  return invoke<string | null>('video_export_log_path');
 }
 
 export function importCubismCore(source: string): Promise<VideoExportStatus> {

@@ -234,10 +234,14 @@ bool export_native(const job::Plan& plan, const std::filesystem::path& output,
     const auto clock_now = [] { return std::chrono::steady_clock::now(); };
     const auto export_started = clock_now();
     const auto init_started = clock_now();
+    // 编码器初始化要几百毫秒（激活 MFT、建 sink writer），先报一个阶段，
+    // 别让界面在帧进度开始前一直停在 0%。
+    context.report("init", 0, 1, fps);
     if (!encoder.init(output, plan.output_w, plan.output_h, plan.fps_num, plan.fps_den, bitrate,
                       has_audio, error)) {
         return false;
     }
+    context.report("init", 1, 1, fps);
     log::info(encoder.summary());
     const auto init_finished = clock_now();
     const auto& settings = encoder.settings();
@@ -322,9 +326,12 @@ bool export_native(const job::Plan& plan, const std::filesystem::path& output,
         return false;
     }
 
+    // 帧进度到 100% 之后，封装还要写索引/moov；长片这里可能等几十秒。
+    context.report("finalize", 0, 1, fps);
     if (!encoder.finish(error)) {
         return false;
     }
+    context.report("finalize", 1, 1, fps);
     const auto finish_finished = clock_now();
     // 阶段耗时一直记: 用户反馈"导出很慢/卡住"时, 这行能直接区分初始化解码与渲染/封装。
     // 逐帧明细仍由 `WEBGAL_RENDER_PROFILE=1` 打开 (见 stage/renderer.cpp)。

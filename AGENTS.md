@@ -295,6 +295,10 @@ CMakeLists.txt / CMakePresets.json / vcpkg.json  原生代码 workspace 入口 (
   `EXPECTED_ABI_VERSION` 必须同时 +1（Rust 侧在创建计划与 render 前校验）；
   改 `vulkan-1.dll` 的加载方式时，`/DELAYLOAD` 只能写在**最终链接**（CMake 的 INTERFACE
   选项 + 几个 Rust build.rs），链接器指令不会生效。
+- **Live2D 缺素材是降级而不是失败**：`model3.json` 里登记、但文件不存在的 motion/expression
+  会被跳过，并通过 `plan.warnings`（`WG_LIVE2D_MOTION` / `WG_LIVE2D_EXPRESSION`）提示；
+  脚本写了**从未登记**的名字仍然报错。计划期预检在 `crates/webgal-video-export/src/script/live2d.rs`，
+  运行期跳过在 `native/.../live2d/model.cpp`。
 
 ## 4. 语言服务接入（Ink 侧最容易踩的地方）
 
@@ -399,10 +403,10 @@ Rust 侧约定：所有语句类型、参数名、默认值、参数依赖、关
 | `cargo build -p webgal-ink` 报找不到 `vulkan-1.lib` / `glslc` / CMake / vcpkg | 默认特性 `video-export` 要现场编译 C++ 渲染器（见第 2 节环境）。装齐工具链，或 `--no-default-features` 只编编辑器；Vulkan SDK 可以 `choco install vulkan-sdk` |
 | `cargo` 报 `RuntimeLibrary` 不匹配 / `_calloc_dbg` 未解析 | 渲染器的 C++ 运行时和 rustc 不一致。`build.rs` 已把 dev 配置映到 `RelWithDebInfo`（rustc 在 MSVC 上始终用 release CRT）；自己手动 CMake 构建时要跟着用 Release/RelWithDebInfo，别用 Debug |
 | CMake 配置报 `while checking out baseline from commit …` / `fatal: not a git repository` | `vcpkg.json` 有 `builtin-baseline`，vcpkg 必须是有 git 历史的克隆；解压安装的 vcpkg 先在根目录 `git init` 并 `git fetch --depth 1 origin <baseline>`，或直接换成 `git clone` |
-| 没有 Vulkan 的机器上编辑器启动时报缺 `vulkan-1.dll` / 点导出只弹一句泛化错误 | 检查 `/DELAYLOAD` 是否真的落在了最终链接：`dumpbin /imports <exe>` 应出现 `delay load imports` 段。`/DELAYLOAD` 写成 `#pragma comment(linker, …)` **不生效**，必须在 CMake INTERFACE 选项与两个 Rust `build.rs` 里传 |
+| 没有 Vulkan 的机器上编辑器启动时报缺 `vulkan-1.dll` / 点导出只弹一句泛化错误 | 检查 `/DELAYLOAD` 是否真的落在了最终链接：`dumpbin /imports <exe>` 应出现 `delay load imports` 段。`/DELAYLOAD` 写成 `#pragma comment(linker, …)` **不生效**，必须在 CMake INTERFACE 选项与三个 Rust `build.rs`（`webgal-video-render-sys` / `webgal-video-export` / `editor/src-tauri`）里传 |
 | 导出报“渲染器 ABI 版本不匹配” | 旧静态库 + 新头文件；`cargo clean -p webgal-video-render-sys` 后重编。改 ABI 时两侧版本常量要同时 +1 |
 | `cargo test -p webgal-video-export --test render_export` 报 `InvalidProject { path: "", ... }` | 环境里把 `WEBGAL_RENDER_GPU_PROJECT` 设成了空串，覆盖了 fixture 默认路径；删掉该变量再跑 |
-| 导出报 `model3.json 中不存在表情/motion` | 先确认 `FileReferences.Expressions` / `Motions` 里确有该名字；渲染器在加载时缓存这两张表，不再逐帧读盘 |
+| 导出报 `model3.json 中不存在表情/motion` | 只有脚本写了**模型从未登记**的名字才会报错；文件缺失现在是跳过 + `plan.warnings`（见第 3 节）。先确认名字拼写，再看导出对话框的警告区 |
 | `playVideo` 画面出现斜向条纹/逐行错位 | Media Foundation 的 RGB32 缓冲区可能按 16 像素对齐（如 1918×1080 实际为 1920×1088），`MF_MT_DEFAULT_STRIDE` 仍是 1918×4；行距必须从 buffer 长度推断，见 `media/video.cpp` 的 `decode()` |
 | **任意视频/预览全屏后底部留一条黑带** | 最大化窗口 + 无边框全屏时 tao 不清最大化状态；`editor/src/lib/fullscreen.ts` 全局监听 `fullscreenchange` 并复用 `preview/fullscreen.ts` 的顺序补正，预览 iframe 与原生 `<video>` 共用这一处 |
 | 导出的视频没有声音 / 图层开关无效 | 检查 `ExportConfig.include_audio` 与 `layers`；计划完成后会按它们裁剪 `plan.audio` / `plan.background` / `plan.figures` / UI，不在渲染器里猜 |
@@ -426,7 +430,7 @@ Rust 侧约定：所有语句类型、参数名、默认值、参数依赖、关
 | PowerShell 里 `cargo … 2>&1 \| …` 报 `NativeCommandError`、exit=1 | PowerShell 把 cargo 的 stderr 当成错误，**不是编译失败**；改用 `cmd /c "cargo check … > log 2>&1"` 再读 `$LASTEXITCODE` |
 | 用 PowerShell 数文件行数，结果比实际少 | Windows PowerShell 5.1 的 `Get-Content` 按 GBK 解码无 BOM 的 UTF-8，会丢行并产生乱码。用 `[System.IO.File]::ReadAllLines($p, [System.Text.UTF8Encoding]::new($false)).Count` |
 | PowerShell 里 `$bytes[16..19]` 读出的字节序是反的 | PowerShell 的数组切片对反向区间会倒序返回，`[16..19]` 拿到的是 big-endian。二进制解析用 `[BitConverter]`，别手工下标 |
-| **改了 `native/` 的头文件后 `cmake --build` 什么都不编，跑起来行为还是旧的（甚至触发 STL 断言 "null pointer cannot point to a block of non-zero size"）** | 本机 MSVC 的输出是本地化文案（`注意: 包含文件:`），Ninja 的 `msvc_deps_prefix` 匹配不上，头文件依赖一条也没记（`ninja -t deps <obj>` 显示 `#deps 0`）。**改头文件后必须 `cmake --build --preset … --clean-first`**；要让增量构建恢复正常，得让 cl 输出英文（`VSLANG=1033`），或者把 `msvc_deps_prefix` 调对 |
+| **改了 `native/` 的头文件后 `cmake --build` 什么都不编，跑起来行为还是旧的** | 旧问题是 CMake 的 C++20 模块扫描（`cl /scanDependencies` + dyndep）在非英文 VS 上记不到依赖。根 `CMakeLists.txt` 已设 `CMAKE_CXX_SCAN_FOR_MODULES OFF` 改走经典 `/showIncludes`；验证办法：`ninja -C build/<preset> -t deps <某 .obj>` 应有非零 `#deps`。如果旧 build 目录仍是 `#deps 0`，删掉 `build/<preset>` 重新 configure（或先 `--clean-first` 编一次） |
 | `cargo check -p webgal-ink` 报 `LNK1104: 无法打开文件 target\debug\build\webgal-sentence-macro\…\webgal_sentence_macro-*.dll` | 这个 proc-macro DLL 被编辑器的 `rust-analyzer-proc-macro-srv` 进程加载着（不是编译错误）。结束那几个 `rust-analyzer-proc-macro-srv`（rust-analyzer 会自己重启它们）或稍后重试；别用并发跑两个 cargo 命令，那把锁也会由另一个 cargo 自己造成 |
 | playground 行为与源码不一致 | `pkg/` 是旧产物，重跑 `bun run build:wasm` |
 | `tauri build` 报 `Found version mismatched Tauri packages` | 前端包与 crate 的主次版本不一致，见第 3 节「Tauri 的前端包与 crate 必须同主次版本」 |

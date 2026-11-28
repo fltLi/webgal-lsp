@@ -13,8 +13,7 @@ use webgal_video_render_sys::{
 };
 
 use crate::plan::{
-    AudioKind as PlanAudioKind, ParticleKind as PlanParticleKind, Plan, TextChar,
-    Transform as PlanTransform,
+    AudioKind as PlanAudioKind, ParticleKind as PlanParticleKind, Plan, Transform as PlanTransform,
 };
 
 pub use webgal_video_render_sys::{
@@ -132,8 +131,9 @@ pub fn from_plan(plan: &Plan) -> Result<PlanBuilder, Error> {
             if index > 0 {
                 builder.add_text_line()?;
             }
-            for TextChar { text, .. } in &line.chars {
-                builder.add_text_char(text)?;
+            let text: String = line.chars.iter().map(|character| character.text).collect();
+            if !text.is_empty() {
+                builder.add_text_run(&text)?;
             }
         }
     }
