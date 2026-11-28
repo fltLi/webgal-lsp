@@ -8,7 +8,7 @@
 import { compareNames } from '../lib/collate';
 import type { WorkbenchTabItem } from './model';
 
-/** 记住最近激活的 tab id，保证历史不重复且最新项在末尾 */
+/** 记住最近激活的 tab id, 保证历史不重复且最新项在末尾 */
 export function rememberTabActivation(history: string[], id: string): string[] {
   if (!id) return history;
   const next = [...new Set(history.filter((item) => item !== id))];

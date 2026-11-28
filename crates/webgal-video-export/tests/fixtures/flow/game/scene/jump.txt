@@ -1,0 +1,5 @@
+jumpLabel:target;
+changeScene:choice.txt;
+label:target;
+changeScene:sub.txt;
+end;

@@ -1,0 +1,4 @@
+:切换前;
+changeScene:sub.txt;
+:切换后;
+end;

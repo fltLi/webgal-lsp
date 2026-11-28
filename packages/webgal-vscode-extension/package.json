@@ -50,7 +50,8 @@
     "format-check": "prettier --check \"src/**/*.ts\" \"*.{json,js,cjs,mjs,ts}\"",
     "compile": "tsc",
     "watch": "tsc --watch",
-    "build": "bun run compile"
+    "build": "bun run compile",
+    "check": "bun run format-check && bun run lint && bun run type-check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

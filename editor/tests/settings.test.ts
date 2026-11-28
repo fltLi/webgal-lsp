@@ -80,4 +80,61 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({}).gitDiffView).toBe('sideBySide');
     expect(normalizeSettings({ gitDiffView: 'invalid' as never }).gitDiffView).toBe('sideBySide');
   });
+
+  it('视频导出参数会保存并在老数据上回落到默认值', () => {
+    expect(normalizeSettings({}).videoExport).toEqual(defaultSettings.videoExport);
+    expect(normalizeSettings({}).videoExport.bgmVolume).toBe('25');
+    expect(normalizeSettings({}).videoExport.vocalVolume).toBe('100');
+    const settings = normalizeSettings({
+      videoExport: {
+        resolution: '480',
+        fps: '60',
+        bitrate: '16000',
+        encoder: 'mf',
+        content: 'audio',
+        bgmVolume: '80',
+        vocalVolume: '40',
+        fontScale: '1.15',
+        autoSpeed: '20',
+        textSpeed: '30',
+        figureSide: 'modern',
+        enableFilters: false,
+        includeStage: false,
+        includeUi: true,
+        fxaa: 'msaa4',
+        lockStartScene: false,
+        outputDirectory: 'D:/exports',
+      },
+    });
+    expect(settings.videoExport.resolution).toBe('480');
+    expect(settings.videoExport.content).toBe('audio');
+    expect(settings.videoExport.bgmVolume).toBe('80');
+    expect(settings.videoExport.vocalVolume).toBe('40');
+    expect(settings.videoExport.includeStage).toBe(false);
+    // 抗锯齿、起始场景锁定与导出目录也要能存住。
+    expect(settings.videoExport.fxaa).toBe('msaa4');
+    expect(settings.videoExport.lockStartScene).toBe(false);
+    expect(settings.videoExport.outputDirectory).toBe('D:/exports');
+    // 非法值回落到默认值, 不把损坏数据带进对话框
+    const broken = normalizeSettings({
+      videoExport: {
+        resolution: '999',
+        content: 'everything',
+        figureSide: 'yolo',
+        bgmVolume: '101',
+        vocalVolume: '-1',
+        fxaa: 'mlaa',
+        lockStartScene: 'yes',
+        outputDirectory: 42,
+      } as never,
+    });
+    expect(broken.videoExport.resolution).toBe(defaultSettings.videoExport.resolution);
+    expect(broken.videoExport.content).toBe(defaultSettings.videoExport.content);
+    expect(broken.videoExport.figureSide).toBe(defaultSettings.videoExport.figureSide);
+    expect(broken.videoExport.bgmVolume).toBe(defaultSettings.videoExport.bgmVolume);
+    expect(broken.videoExport.vocalVolume).toBe(defaultSettings.videoExport.vocalVolume);
+    expect(broken.videoExport.fxaa).toBe(defaultSettings.videoExport.fxaa);
+    expect(broken.videoExport.lockStartScene).toBe(defaultSettings.videoExport.lockStartScene);
+    expect(broken.videoExport.outputDirectory).toBe(defaultSettings.videoExport.outputDirectory);
+  });
 });

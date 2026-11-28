@@ -439,15 +439,15 @@ export interface ListImportPreview {
 /**
  * 从 GPT-SoVITS 切片产物批量导入角色与参考音频。
  *
- * `listPath` 是清单文件（行格式 `音频路径|说话者|语言|文本`）；
- * `audioDir` 是切好的音频目录（可嵌套）。两者位置无关，匹配**按文件名**进行。
+ * `listPath` 是清单文件 (行格式 `音频路径|说话者|语言|文本`);
+ * `audioDir` 是切好的音频目录 (可嵌套)。两者位置无关, 匹配**按文件名**进行。
  * 导入条数**不受限制**。
  */
 export function voiceImportCharactersFromList(listPath: string, audioDir: string): Promise<ListImportReport> {
   return invoke<ListImportReport>('voice_import_characters_from_list', { listPath, audioDir });
 }
 
-/** 预览一次 `.list` 导入（条数与角色分布），用于导入前确认。 */
+/** 预览一次 `.list` 导入 (条数与角色分布), 用于导入前确认。 */
 export function voicePreviewImport(listPath: string, audioDir: string): Promise<ListImportPreview> {
   return invoke<ListImportPreview>('voice_preview_import', { listPath, audioDir });
 }

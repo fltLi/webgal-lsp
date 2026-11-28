@@ -1560,16 +1560,24 @@ body.resizing {
   color: #d13438;
   margin: 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 [data-theme='dark'] .prompt-error {
   color: #f1707b;
 }
 
+/*
+ * 对话框正文里的"具体对象或原文" (路径、错误信息)。
+ *
+ * `pre-wrap` 保留调用方写的 `\n\n` 分段; `anywhere` 让 Windows 绝对路径这种没有空格的
+ * 长串也能折行 —— 少了它, 对话框正文会横向滚出一条滚动条。
+ */
 .confirm-message {
   margin: 0 0 4px;
   font-size: 13px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   line-height: 1.6;
 }
 
@@ -2259,11 +2267,13 @@ body.resizing {
   line-height: 1.3;
 }
 
-/* 与 `.welcome-subtitle` 一致: 12px 弱化, 紧贴标题 */
+/* 与 `.welcome-subtitle` 一致: 12px 弱化, 紧贴标题。只放一两句话, 长串走正文的 `.confirm-message` */
 .dialog-description {
   margin: 2px 0 0;
   font-size: 12px;
   color: var(--app-muted);
+  /* 兜底: 万一传进来一个长 token (文件名/版本号), 也别把标题行撑出横向滚动 */
+  overflow-wrap: anywhere;
 }
 
 .dialog-body {
@@ -3950,7 +3960,7 @@ body.resizing {
 
 .scene-voice-split {
   /*
-   * 左（操作台）宽、右（历史）窄: 操作台一行要放角色/语言/参考音频三个下拉, 历史列表
+   * 左 (操作台) 宽、右 (历史) 窄: 操作台一行要放角色/语言/参考音频三个下拉, 历史列表
    * 只是"一条记录几行字", 让它窄一点更划算。
    */
   display: grid;
@@ -4227,6 +4237,13 @@ input[type='number'].voice-control {
   display: flex;
   align-items: center;
   gap: 4px;
+  /* 错误里可能出现没有空格的路径: 允许折行, 也别让 flex 子项把对话框撑宽 */
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.voice-error > span {
+  min-width: 0;
 }
 
 [data-theme='dark'] .voice-error {
@@ -6712,7 +6729,8 @@ input[type='number'].voice-control {
 }
 
 .select-menu {
-  z-index: 40;
+  /* 菜单是 portal 到 body 的: 必须高于 .modal-backdrop (2000), 否则被对话框盖住 */
+  z-index: 3100;
   min-width: 140px;
   /*
    * 上限同时受"可用高度"约束: bits-ui 的 `size` 中间件把划给菜单的空间写成
@@ -7070,4 +7088,672 @@ input[type='number'].voice-control {
 body.path-dragging,
 body.path-dragging * {
   cursor: copy !important;
+}
+
+/* ------------------------------------------------------------------ *
+/* ------------------------------------------------------------------ *
+ * 视频导出对话框 (ui/VideoExportDialog.svelte)
+ *
+ * 只补这个对话框特有的三块结构: 表单容器、紧凑参数网格、路线卡片。控件外观仍然复用
+ * `.ui-input` / `.select` / `.ui-checkbox` / `.ui-button`。
+ * ------------------------------------------------------------------ */
+
+.video-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/*
+ * 紧凑参数网格: 分辨率 / 帧率 / 码率 / 编码这类字段各占一格, 一行能放几个由宽度决定。
+ * `minmax(0, 1fr)` 让子项能收缩 —— 默认的 `1fr` 会被内容撑开, 输入框就溢出对话框。
+ */
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px 16px;
+}
+
+.settings-grid .settings-field {
+  min-width: 0;
+}
+
+/* 分辨率是两个数字框并排, 让它们等宽 */
+.settings-grid .input-row > .ui-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 演出页固定三列: 6 个字段排成 3×2, 收窄模态框后每项仍有足够宽度。 */
+.video-performance-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/*
+ * 路线轨道: 竖线 + 节点卡。线性剧情按执行顺序排成一条竖轨,
+ * `callScene` 的子场景节点通过 `--route-depth` 缩进, 返回处补「↩ 返回上层」。
+ */
+.route-rail {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow: auto;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+}
+
+.route-start,
+.route-terminal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 4px;
+  font-size: 13px;
+}
+
+.route-terminal {
+  color: var(--app-muted);
+}
+
+.route-terminal-stopped {
+  color: #d18b00;
+}
+
+.route-dot,
+.route-terminal-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--app-accent);
+  border-radius: 50%;
+  background: var(--app-panel);
+}
+
+.route-terminal-dot {
+  border-color: var(--app-muted);
+}
+
+.route-terminal-stopped .route-terminal-dot {
+  border-color: #d18b00;
+}
+
+.route-start-label,
+.route-target-label {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 11px;
+}
+
+.route-start-name,
+.route-target-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-stop-summary {
+  margin-left: auto;
+  color: #d18b00;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.route-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* 由组件通过内联 style 提供嵌套层级 */
+  margin-left: calc(var(--route-depth, 0) * 18px);
+}
+
+.route-connector {
+  width: 1px;
+  height: 10px;
+  margin-left: 13px;
+  background: var(--app-border);
+}
+
+.route-connector-stopped {
+  background: repeating-linear-gradient(to bottom, var(--app-border) 0 3px, transparent 3px 6px);
+}
+
+.route-node {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-panel);
+}
+
+.route-node-stopped {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.route-node-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.route-kind {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  color: var(--app-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.route-kind-callScene {
+  border-color: var(--app-accent);
+  color: var(--app-accent);
+}
+
+.route-location {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.route-stop-toggle {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.route-stop-toggle:hover {
+  background: var(--app-hover);
+  color: var(--app-fg);
+}
+
+.route-stop-toggle-active {
+  border-color: #d18b00;
+  color: #d18b00;
+}
+
+.route-target {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.route-branches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.route-branch {
+  padding: 3px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--app-fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.route-branch:hover {
+  background: var(--app-hover);
+}
+
+.route-branch-selected {
+  border-color: var(--app-accent);
+  background: color-mix(in srgb, var(--app-accent) 16%, transparent);
+  color: var(--app-accent);
+}
+
+.route-branch-stop {
+  color: var(--app-muted);
+}
+
+.route-return {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 2px 13px;
+  color: var(--app-muted);
+  font-size: 11px;
+}
+
+.route-return-line {
+  width: 1px;
+  height: 10px;
+  background: repeating-linear-gradient(to bottom, var(--app-border) 0 3px, transparent 3px 6px);
+}
+
+.route-return-label {
+  white-space: nowrap;
+}
+
+/* 起始场景只占左半边, 不跟着整个对话框拉满 */
+.video-start-scene {
+  max-width: 480px;
+}
+
+.video-start-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.video-start-row > .select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.video-output-name-row {
+  display: flex;
+  min-width: 0;
+}
+
+.video-output-name-row > .ui-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.video-output-warning {
+  color: #b4540a;
+  font-size: 12px;
+}
+
+[data-theme='dark'] .video-output-warning {
+  color: #e0a16a;
+}
+
+/* 一排普通按钮 (设置页里的"导入 / 重新检测"): `.input-row` 会把首个子项拉满, 不适合这里 */
+.settings-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.live2d-status {
+  margin: 0;
+  font-size: 13px;
+}
+
+.settings-inline-error {
+  margin: 0;
+  color: #d13438;
+  font-size: 12px;
+}
+
+[data-theme='dark'] .settings-inline-error {
+  color: #f1707b;
+}
+
+/* 顶部问题区: 状态条垂直排列; 没有问题时整个容器不渲染。 */
+.video-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/*
+ * 状态条: 错误 / 警告 / 信息三种。左侧色条 + 浅底, 标题一行, 详情默认折叠。
+ * 颜色与 .settings-inline-error 保持一致, 深色主题单独覆盖。
+ */
+.status-banner {
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-left-width: 3px;
+  border-radius: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.status-banner-error {
+  border-color: color-mix(in srgb, #d13438 45%, transparent);
+  background: color-mix(in srgb, #d13438 7%, transparent);
+  color: #a4262c;
+}
+
+[data-theme='dark'] .status-banner-error {
+  border-color: color-mix(in srgb, #f1707b 45%, transparent);
+  background: color-mix(in srgb, #f1707b 10%, transparent);
+  color: #f1707b;
+}
+
+.status-banner-warning {
+  border-color: color-mix(in srgb, #9a6700 40%, transparent);
+  background: color-mix(in srgb, #9a6700 8%, transparent);
+  color: #7a5200;
+}
+
+[data-theme='dark'] .status-banner-warning {
+  border-color: color-mix(in srgb, #e0b252 40%, transparent);
+  background: color-mix(in srgb, #e0b252 10%, transparent);
+  color: #e0b252;
+}
+
+.status-banner-info {
+  border-color: var(--app-border);
+  background: var(--app-hover);
+  color: var(--app-fg);
+}
+
+.status-banner-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status-banner-icon {
+  flex: 0 0 auto;
+  display: flex;
+}
+
+.status-banner-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.status-banner-toggle,
+.status-banner-dismiss {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.status-banner-toggle:hover,
+.status-banner-dismiss:hover {
+  opacity: 1;
+}
+
+.status-banner-details {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  line-height: 1.5;
+}
+
+.status-banner-details li + li {
+  margin-top: 3px;
+}
+
+.status-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* 预检失败时主按钮用警告色, 但保留原图标与尺寸。 */
+.ui-button-primary.video-export-override {
+  border-color: #b7791f;
+  background: #b7791f;
+  color: #fff;
+}
+
+.ui-button.ui-button-primary.video-export-override:hover:not(:disabled) {
+  background: #9c651a;
+  border-color: #9c651a;
+}
+
+[data-theme='dark'] .ui-button-primary.video-export-override {
+  border-color: #d18b00;
+  background: #d18b00;
+  color: #1b1b1b;
+}
+
+[data-theme='dark'] .ui-button.ui-button-primary.video-export-override:hover:not(:disabled) {
+  background: #e0a020;
+  border-color: #e0a020;
+}
+
+/* 失败页: 错误放在视频下方, 详情独立滚动, 长错误不把布局顶开。 */
+.video-error-scroll .status-banner-details {
+  max-height: 96px;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+/* 字段校验: 输入框/下拉的红边; 文案复用 .settings-inline-error。 */
+.ui-input.video-field-invalid,
+.ui-input-group.video-field-invalid {
+  border-color: #d13438;
+}
+
+[data-theme='dark'] .ui-input.video-field-invalid,
+[data-theme='dark'] .ui-input-group.video-field-invalid {
+  border-color: #f1707b;
+}
+
+.select.video-field-invalid .select-trigger {
+  border-color: #d13438;
+}
+
+[data-theme='dark'] .select.video-field-invalid .select-trigger {
+  border-color: #f1707b;
+}
+
+/* footer 左侧的常驻状态: 有问题是可点按钮, 点击滚回顶部状态条。 */
+.video-footer-status {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.video-footer-status {
+  cursor: pointer;
+}
+
+button.video-footer-status:hover {
+  text-decoration: underline;
+}
+
+.video-footer-status-error {
+  color: #d13438;
+}
+
+[data-theme='dark'] .video-footer-status-error {
+  color: #f1707b;
+}
+
+.video-footer-status-warning {
+  color: #9a6700;
+}
+
+[data-theme='dark'] .video-footer-status-warning {
+  color: #e0b252;
+}
+
+.video-footer-status-ok {
+  color: var(--app-muted);
+}
+
+/* 开关也走同一套网格: 每格只放一个复选框, 与输入框对齐 */
+/* 开关行: 从左往右排, 换行后仍与标题左对齐 (不放进参数网格, 否则每格居中) */
+.video-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 40px;
+}
+
+/*
+ * 导出进行中的双栏: 左边预览 + 进度, 右边参数摘要。
+ * 右侧独立滚动, 左侧固定; 导出完成后仍停在这一屏。
+ */
+.video-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.video-progress-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.video-preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+}
+
+.video-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.video-preview video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.video-playback-audio {
+  width: calc(100% - 32px);
+}
+
+.video-preview-empty {
+  border-style: dashed;
+}
+
+.video-preview-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+}
+
+.video-progress-track {
+  height: 6px;
+  overflow: hidden;
+  background: var(--app-hover);
+  border-radius: 3px;
+}
+
+.video-progress-fill {
+  height: 100%;
+  background: var(--app-accent);
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+/* 计划/初始化/封装没有帧进度: 一条来回移动的条表示“还在跑”。 */
+.video-progress-fill-indeterminate {
+  animation: video-progress-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes video-progress-slide {
+  from {
+    margin-left: -30%;
+  }
+  to {
+    margin-left: 100%;
+  }
+}
+
+.video-progress-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
+/* 允许项与项之间换行, 但不要把“12 / 300 帧”这类单项拆开。 */
+.video-progress-meta > span {
+  white-space: nowrap;
+}
+
+.video-summary {
+  min-height: 0;
+  overflow-y: auto;
+  /* 右栏独立滚动, 滚到底时不要把滚动链传给外层/左栏。 */
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+.video-summary h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.video-summary dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.video-summary dt {
+  color: var(--app-muted);
+  white-space: nowrap;
+}
+
+.video-summary dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  /* 路径与"内容"可能很长: 允许换行, 不要裁成省略号 */
+  white-space: normal;
+}
+
+/* 路线链: `start.txt → 1.txt`, 允许换行 */
+.video-route-chain {
+  line-height: 1.5;
 }
