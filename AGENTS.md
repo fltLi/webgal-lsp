@@ -76,7 +76,8 @@
   （`vcpkg.json` 的 `builtin-baseline` 靠 git 解析）。缺这些时用 `--no-default-features` 关掉视频导出。
   `cmake` 命令必须在 MSVC 环境里执行（先 `vcvars64.bat`），否则找不到 `cl.exe`。
 - CI 不再依赖镜像预装 Vulkan SDK：`.github/actions/setup-vulkan` 缺失时安装并导出 `VULKAN_SDK`；
-  `.github/actions/setup-vcpkg` 负责解析 baseline。
+  `.github/actions/setup-vcpkg` 选定带 `.git` 的 vcpkg 克隆、解析 baseline，并用 `VCPKG_ROOT`
+  把同一个根目录交给后续步骤（Visual Studio 自带的那份不是仓库，选它必然失败）。
 - Tauri 的 Linux 系统依赖清单以 `.github/workflows/ci.yml` 的 `ink-backend` job 为准。
 - Python 工具：`black` / `pyright` / `types-requests`，配置统一在根 `pyproject.toml`。
 
