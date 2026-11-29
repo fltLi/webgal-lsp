@@ -359,7 +359,7 @@ pub fn try_complete_interpolate(
 
 /// 提取表达式末尾的变量 token
 ///
-/// # Behaviors
+/// # Behavior
 /// * 表达式变量名允许包含中文等非 ASCII 字符, 也允许在首字符之后包含数字.
 /// * 以数字开头的 token 按字面量处理, 不作为变量返回.
 pub fn trailing_variable(input: &str) -> Option<&str> {
