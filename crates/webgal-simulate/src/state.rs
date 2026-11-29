@@ -13,7 +13,7 @@ use std::{
 use derive_more::{Deref, Into};
 use expression::{Expression, Value};
 use getset::{Getters, MutGetters};
-use webgal_language_core::{resource::Config, sentence::*};
+use webgal_language_core::{config::Config, sentence::*};
 
 use crate::{
     DiagnosticKind, PrimaryDiagnostic, ProjectView, SentenceLocation,
@@ -78,11 +78,11 @@ impl State {
     /// * 将所有条目视为普通变量插入基底层.
     pub fn from_config(config: &Config) -> Self {
         let mut variables = VariableTable::default();
-        for config in config.iter() {
+        for (entry, _) in config.iter() {
             variables.set_base(
-                config.name.clone(),
-                Value::from_str(&config.value)
-                    .unwrap_or_else(|_| Value::String(config.value.clone())),
+                entry.name.clone(),
+                Value::from_str(&entry.value)
+                    .unwrap_or_else(|_| Value::String(entry.value.clone())),
             );
         }
         Self {

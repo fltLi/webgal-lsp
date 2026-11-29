@@ -160,7 +160,7 @@ fn kind_label(kind: ResourceKind) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use webgal_language_core::resource::Config;
+    use webgal_language_core::config::Config;
 
     use super::*;
 

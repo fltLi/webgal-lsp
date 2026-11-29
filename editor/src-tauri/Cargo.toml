@@ -18,7 +18,7 @@ default = ["video-export"]
 video-export = ["dep:webgal-video-export"] # 视频导出 (仅 Windows)
 
 [dependencies]
-webgal-language-core.workspace = true
+webgal-language-core = { workspace = true, features = ["serde"] }
 webgal-language-server.workspace = true
 webgal-language-service.workspace = true
 webgal-snapshot.workspace = true

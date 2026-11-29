@@ -484,7 +484,7 @@ fn is_interpolation(command: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use webgal_language_core::resource::{Config, ResourceKind};
+    use webgal_language_core::{config::Config, resource::ResourceKind};
 
     use crate::service::{
         definition,

@@ -5,7 +5,8 @@ use path_tree::{Entry, Folder, Node, canonicalize};
 #[cfg(feature = "simulate-diagnose")]
 use webgal_language_core::element::AnimationList;
 use webgal_language_core::{
-    resource::{Config, ResourceInfo, ResourceKind},
+    config::Config,
+    resource::{ResourceInfo, ResourceKind},
     sentence::Scene,
 };
 #[cfg(feature = "simulate-diagnose")]

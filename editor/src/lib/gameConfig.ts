@@ -4,10 +4,10 @@
 //
 // 为什么前端也要有一份解析: 侧栏与开始界面要显示"名称/识别码/封面", 而这些内容可能
 // 正开在编辑器里且**还没存盘** —— 那时磁盘上那份是旧的, 只有文档里的这份是最新的。
-// 规则与语言服务 (crates/webgal-language-core/src/resource/config.rs) 保持一致:
+// 规则与语言服务 (crates/webgal-language-core/src/config.rs) 保持一致:
 // 首个 `:` 分隔键值, 行内首个 `;` 之后是注释, 空行与纯注释行不是配置项。
 
-/** 一条配置 (`ConfigItem` 的对应物)。 */
+/** 一条配置 (`ConfigEntry` 的对应物)。 */
 export interface GameConfigEntry {
   name: string;
   value: string;

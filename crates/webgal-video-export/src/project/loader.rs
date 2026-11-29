@@ -14,7 +14,7 @@ use std::{
 
 use walkdir::WalkDir;
 use webgal_language_core::{
-    resource::Config,
+    config::Config,
     sentence::{Scene, SentenceInfo},
 };
 
@@ -36,8 +36,8 @@ pub struct GameConfig {
 impl GameConfig {
     fn from_config(config: &Config) -> Self {
         let mut values = BTreeMap::new();
-        for item in config.iter().filter(|item| item.is_config()) {
-            values.insert(item.name.clone(), item.value.clone());
+        for (entry, _) in config.iter().filter(|(entry, _)| entry.is_config()) {
+            values.insert(entry.name.clone(), entry.value.clone());
         }
         Self {
             title: values.get("Game_name").cloned(),

@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn locations_conversion_uses_target_scene() {
-        let mut project = Project::new(webgal_language_core::resource::Config::default());
+        let mut project = Project::new(webgal_language_core::config::Config::default());
         project
             .insert("scene/source.txt", || Ok("setVar:value=1;".to_string()))
             .unwrap();
