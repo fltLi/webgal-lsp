@@ -15,7 +15,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -39,7 +39,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -79,7 +79,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -111,7 +111,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -126,7 +126,7 @@
   "changeBg": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/changeBg.html",
-      "document": "# changeBg\n\n背景入场, 替换背景, 背景退场的三合一命令。\n\n## 语句内容\n\n填写背景图片的路径。当文件路径为空或为 `none` 时，表示背景退场。\n详情请见[背景与立绘](https://docs.openwebgal.com/webgal-script/bg-and-figure.html)。\n\n``` webgal\n; 如果没有背景存在，则此句表示背景入场。\nchangeBg:bg.png;\n; 如果已有背景存在，则此句表示替换背景。\nchangeBg:WebGAL_New_Enter_Image.png;\n; 如果填写 none 或者不填，则此句表示背景退场。\nchangeBg:none;\n```\n\n如果背景图片的路径与 `id` 保持不变，则不会触发入场或退场动画。\n\n## 参数\n\n### transform\n- 字符串\n\n填写 json 字符串，控制舞台对象的变换与效果。详情请见 [变换效果参考](https://docs.openwebgal.com/script-reference/others/transform-reference.html) 。\n\n> [!WARNING]\n> 此参数仅在对象入场，或替换对象时生效。如果需要修改在场对象的变换效果，请使用 `setTransform`、`setAnimation`、`setTempAnimation` 等命令。\n> 若使用了 `enter` 参数指定入场动画，该参数将不起作用。\n\n``` webgal\nchangeBg:bg.png -transform={\"position\":{\"x\":-50,\"y\":-20},\"rotation\":0.1,\"scale\":{\"x\":1.2,\"y\":1.2},\"brightness\":0.5,\"blur\":10};\n```\n\n### enter\n- 字符串\n\n填写动画名称，对象出场时将播放该动画，顶替默认的透明度淡入的入场动画。\n\n``` webgal\nchangeBg:bg.png -enter=enter-from-left;\n```\n\n### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\nchangeBg:bg.png -exit=exit-to-right;\n```\n\n### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n作用于默认入场动画，默认值为 1500。\n``` webgal\nchangeBg:bg.png -duration=200;\n```\n\n### ease\n- 字符串\n\n填写缓动类型，控制动画的缓动效果，默认值为 `easeInOut`，可选值包括\n- `linear`：线性\n- `easeIn`：缓入\n- `easeOut`：缓出\n- `easeInOut`：缓入缓出\n- `circIn`：圆形缓入\n- `circOut`：圆形缓出\n- `circInOut`：圆形缓入缓出\n- `backIn`：起点回弹\n- `backOut`：终点回弹\n- `backInOut`：起止回弹\n- `bounceIn`：起点弹跳\n- `bounceOut`：终点弹跳\n- `bounceInOut`：起止弹跳\n- `anticipate`：预先反向\n\n任何其他字符串都会回退到默认值。\n\n作用于默认入场动画。\n``` webgal\nchangeBg:bg.png -ease=easeOut;\n```\n\n### unlockname\n- 字符串\n\n填写一个名称，CG 鉴赏将收录该图片，并以该名称进行展示。\n\n同一张图片（严格来说是同路径的图片）只能拥有一个展示名称。如果同一张图片以不同的名称被收录多次，仅保留最后一次收录时填写的名称。\n\n如果不填写该参数，或名称为空，则不会收录此图片。\n``` webgal\nchangeBg:bg.png -unlockname=MyCg01;\n```\n\n### series\n- 字符串\n\n填写一个名称，CG 鉴赏将收录该图片到指定名称的系列中，如果不填写该参数，或系列名称为空，则会将该图片收录到默认系列中。\n\n```\n默认系列\n  | - CG 名称 1\n  | - CG 名称 2\n系列名称 1\n  | - CG 名称 3\n  | - CG 名称 4\n  | - CG 名称 5\n系列名称 2\n  | - CG 名称 6\n```\n\n同一张图片（严格来说是同路径的图片）只能拥有存在于一个系列。如果同一张图片被收录在多个系列中，该图片只会存在于最后一次收录时填写的系列中。\n\n单独填写 `series` 不会进行收录，请确保同时填写了 `unlockname`。\n\n``` webgal\nchangeBg:bg.png -unlockname=MyCg01 -series=MySeries01;\n```\n\n### enterDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n入场动画时长。若未填写，默认取 `duration` 的值（默认 1500）。\n\n``` webgal\nchangeBg:bg.png -enterDuration=500;\n```\n\n### exitDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n退场动画时长。若未填写，默认值为 1500。\n\n``` webgal\nchangeBg:bg.png -exitDuration=800;\n```"
+      "document": "# changeBg\n\n背景入场, 替换背景, 背景退场的三合一命令。\n\n## 语句内容\n\n填写背景图片的路径。当文件路径为空或为 `none` 时，表示背景退场。\n详情请见[背景与立绘](https://docs.openwebgal.com/webgal-script/bg-and-figure.html)。\n\n``` webgal\n; 如果没有背景存在，则此句表示背景入场。\nchangeBg:bg.png;\n; 如果已有背景存在，则此句表示替换背景。\nchangeBg:WebGAL_New_Enter_Image.png;\n; 如果填写 none 或者不填，则此句表示背景退场。\nchangeBg:none;\n```\n\n如果背景图片的路径与 `id` 保持不变，则不会触发入场或退场动画。\n\n## 参数\n\n### transform\n- 字符串\n\n填写 json 字符串，控制舞台对象的变换与效果。详情请见 [变换效果参考](https://docs.openwebgal.com/script-reference/others/transform-reference.html) 。\n\n> [!WARNING]\n> 此参数仅在对象入场，或替换对象时生效。如果需要修改在场对象的变换效果，请使用 `setTransform`、`setAnimation`、`setTempAnimation` 等命令。\n> 若使用了 `enter` 参数指定入场动画，该参数将不起作用。\n\n``` webgal\nchangeBg:bg.png -transform={\"position\":{\"x\":-50,\"y\":-20},\"rotation\":0.1,\"scale\":{\"x\":1.2,\"y\":1.2},\"brightness\":0.5,\"blur\":10};\n```\n\n### enter\n- 字符串\n\n填写动画名称，对象出场时将播放该动画，顶替默认的透明度淡入的入场动画。\n\n``` webgal\nchangeBg:bg.png -enter=enter-from-left;\n```\n\n### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\nchangeBg:bg.png -exit=exit-to-right;\n```\n\n### ignoreDefault\n- 布尔值\n\n进场、退场动画（包括 `-transform` 产生的进场动画）只修改其中写出的属性，未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)保持现有的值，不会被重置为默认值。\n\n此参数只对旧格式（关键帧数组）的动画生效。\n\n``` webgal\nchangeBg:bg.png -enter=my-enter -ignoreDefault;\n```\n\n### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n作用于默认入场动画，默认值为 1500。\n``` webgal\nchangeBg:bg.png -duration=200;\n```\n\n### ease\n- 字符串\n\n填写缓动类型，控制动画的缓动效果，默认值为 `easeInOut`，可选值包括\n- `linear`：线性\n- `easeIn`：缓入\n- `easeOut`：缓出\n- `easeInOut`：缓入缓出\n- `circIn`：圆形缓入\n- `circOut`：圆形缓出\n- `circInOut`：圆形缓入缓出\n- `backIn`：起点回弹\n- `backOut`：终点回弹\n- `backInOut`：起止回弹\n- `bounceIn`：起点弹跳\n- `bounceOut`：终点弹跳\n- `bounceInOut`：起止弹跳\n- `anticipate`：预先反向\n\n任何其他字符串都会回退到默认值。\n\n作用于默认入场动画。\n``` webgal\nchangeBg:bg.png -ease=easeOut;\n```\n\n### unlockname\n- 字符串\n\n填写一个名称，CG 鉴赏将收录该图片，并以该名称进行展示。\n\n同一张图片（严格来说是同路径的图片）只能拥有一个展示名称。如果同一张图片以不同的名称被收录多次，仅保留最后一次收录时填写的名称。\n\n如果不填写该参数，或名称为空，则不会收录此图片。\n``` webgal\nchangeBg:bg.png -unlockname=MyCg01;\n```\n\n### series\n- 字符串\n\n填写一个名称，CG 鉴赏将收录该图片到指定名称的系列中，如果不填写该参数，或系列名称为空，则会将该图片收录到默认系列中。\n\n```\n默认系列\n  | - CG 名称 1\n  | - CG 名称 2\n系列名称 1\n  | - CG 名称 3\n  | - CG 名称 4\n  | - CG 名称 5\n系列名称 2\n  | - CG 名称 6\n```\n\n同一张图片（严格来说是同路径的图片）只能拥有存在于一个系列。如果同一张图片被收录在多个系列中，该图片只会存在于最后一次收录时填写的系列中。\n\n单独填写 `series` 不会进行收录，请确保同时填写了 `unlockname`。\n\n``` webgal\nchangeBg:bg.png -unlockname=MyCg01 -series=MySeries01;\n```\n\n### order\n- 数字\n- 默认值：0\n\n图片在所属系列中的排列顺序，数字越小越靠前。只在同一系列中有多张图片时生效。\n\n\n``` webgal\nchangeBg:bg.png -unlockname=MyCg01 -series=MySeries01 -order=1;\nchangeBg:bg2.png -unlockname=MyCg02 -series=MySeries01 -order=2;\n```\n\n### enterDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n入场动画时长。若未填写，默认取 `duration` 的值（默认 1500）。\n\n``` webgal\nchangeBg:bg.png -enterDuration=500;\n```\n\n### exitDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n退场动画时长。若未填写，默认值为 1500。\n\n``` webgal\nchangeBg:bg.png -exitDuration=800;\n```"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/changeBg.html#语句内容",
@@ -139,7 +139,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -157,6 +157,10 @@
         "link": "https://docs.openwebgal.com/script-reference/commands/changeBg.html#exit",
         "document": "### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\nchangeBg:bg.png -exit=exit-to-right;\n```"
       },
+      "ignoreDefault": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/changeBg.html#ignoreDefault",
+        "document": "### ignoreDefault\n- 布尔值\n\n进场、退场动画（包括 `-transform` 产生的进场动画）只修改其中写出的属性，未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)保持现有的值，不会被重置为默认值。\n\n此参数只对旧格式（关键帧数组）的动画生效。\n\n``` webgal\nchangeBg:bg.png -enter=my-enter -ignoreDefault;\n```"
+      },
       "duration": {
         "link": "https://docs.openwebgal.com/script-reference/commands/changeBg.html#duration",
         "document": "### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n作用于默认入场动画，默认值为 1500。\n``` webgal\nchangeBg:bg.png -duration=200;\n```"
@@ -173,6 +177,10 @@
         "link": "https://docs.openwebgal.com/script-reference/commands/changeBg.html#series",
         "document": "### series\n- 字符串\n\n填写一个名称，CG 鉴赏将收录该图片到指定名称的系列中，如果不填写该参数，或系列名称为空，则会将该图片收录到默认系列中。\n\n```\n默认系列\n  | - CG 名称 1\n  | - CG 名称 2\n系列名称 1\n  | - CG 名称 3\n  | - CG 名称 4\n  | - CG 名称 5\n系列名称 2\n  | - CG 名称 6\n```\n\n同一张图片（严格来说是同路径的图片）只能拥有存在于一个系列。如果同一张图片被收录在多个系列中，该图片只会存在于最后一次收录时填写的系列中。\n\n单独填写 `series` 不会进行收录，请确保同时填写了 `unlockname`。\n\n``` webgal\nchangeBg:bg.png -unlockname=MyCg01 -series=MySeries01;\n```"
       },
+      "order": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/changeBg.html#order",
+        "document": "### order\n- 数字\n- 默认值：0\n\n图片在所属系列中的排列顺序，数字越小越靠前。只在同一系列中有多张图片时生效。\n\n\n``` webgal\nchangeBg:bg.png -unlockname=MyCg01 -series=MySeries01 -order=1;\nchangeBg:bg2.png -unlockname=MyCg02 -series=MySeries01 -order=2;\n```"
+      },
       "enterDuration": {
         "link": "https://docs.openwebgal.com/script-reference/commands/changeBg.html#enterDuration",
         "document": "### enterDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n入场动画时长。若未填写，默认取 `duration` 的值（默认 1500）。\n\n``` webgal\nchangeBg:bg.png -enterDuration=500;\n```"
@@ -186,7 +194,7 @@
   "changeFigure": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/changeFigure.html",
-      "document": "# changeFigure\n\n立绘入场, 替换立绘, 立绘退场，设置立绘参数的四合一命令。\n\n## 语句内容\n\n填写立绘的路径。当文件路径为空或为 `none` 时，表示立绘退场。\n详情请见[背景与立绘](https://docs.openwebgal.com/webgal-script/bg-and-figure.html)。\n\n``` webgal\n; 如果没有立绘存在，则此句表示立绘入场。\nchangeFigure:1/open_eyes.png;\n; 如果已有立绘存在，则此句表示替换立绘。\nchangeFigure:2/open_eyes.png;\n; 如果填写 none 或者不填，则此句表示立绘退场。\nchangeFigure:none;\n```\n\n如果立绘的路径、`id` 和方位保持不变，且没有通过 `bounds` 改变 Live2D 绘制范围，则不会触发入场或退场动画，而是将新参数应用到目标立绘上。\n\n> [!WARNING]\n> 从 v4.6.4 起，同一路径、同一 `id` 的立绘在方位（`-left`、`-right` 或默认居中）或 Live2D 绘制范围变化时，也会按替换立绘处理，清除旧的变换、滤镜等效果。更新动作、表情时应保持原来的方位；省略 `bounds` 会沿用原来的绘制范围。\n\n``` webgal\n; Live2d 立绘入场\nchangeFigure:character_a/model.json -id=aaa -left;\n; 修改 Live2d 立绘的动作表情\nchangeFigure:character_a/model.json -id=aaa -left -motion=smile -expression=sad;\n; 省略 -left 会改为居中，触发替换并重置旧效果。\nchangeFigure:character_a/model.json -id=aaa -motion=smile;\n```\n\n目前 WebGAL 支持图片立绘，Live2D 立绘和 Spine 立绘。\n\n### 图片立绘\n\n任何不是 Live2D 或 Spine 的格式，都将尝试作为图片立绘导入。\n``` webgal\nchangeFigure:1/open_eyes.png;\n```\n\n### Live2D 立绘\n\n> [!NOTE]\n> 使用 Live2D 需要开发者做一些准备工作，详情请见 [关于Live2D](https://docs.openwebgal.com/live2D.html)。\n\n填入 Live2D 模型 (.json/.model3.json) 的路径，WebGAL 会加载 Live2D 模型。\n\n``` webgal\nchangeFigure:character_a/model.json;\n```\n\n### Spine 立绘\n\n> [!NOTE]\n> 使用 Spine 需要开发者做一些准备工作，详情请见 [关于Spine](https://docs.openwebgal.com/spine.html)。\n\n如果您的 Spine 模型是 .skel 格式，您可以直接填写该文件的路径。\n\n``` webgal\nchangeFigure:character_x/model.skel;\n```\n\n如果您的 Spine 模型是 .json 格式，您需要在路径后指定立绘类型为 Spine，避免误当作 Live2D 模型导入。\n\n``` webgal\nchangeFigure:character_x/model.json?type=spine;\n```\n\n## 参数\n\n### transform\n- 字符串\n\n填写 json 字符串，控制舞台对象的变换与效果。详情请见 [变换效果参考](https://docs.openwebgal.com/script-reference/others/transform-reference.html) 。\n\n> [!WARNING]\n> 此参数仅在对象入场，或替换对象时生效。如果需要修改在场对象的变换效果，请使用 `setTransform`、`setAnimation`、`setTempAnimation` 等命令。\n> 若使用了 `enter` 参数指定入场动画，该参数将不起作用。\n\n``` webgal\nchangeFigure:1/open_eyes.png -transform={\"position\":{\"x\":-50,\"y\":-20},\"rotation\":0.1,\"scale\":{\"x\":1.2,\"y\":1.2},\"brightness\":0.5,\"blur\":10};\n```\n\n### enter\n- 字符串\n\n填写动画名称，对象出场时将播放该动画，顶替默认的透明度淡入的入场动画。\n\n``` webgal\nchangeFigure:1/open_eyes.png -enter=enter-from-left;\n```\n\n### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\nchangeFigure:1/open_eyes.png -exit=exit-to-right;\n```\n\n### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n作用于默认入场动画，默认值为 300。\n``` webgal\nchangeFigure:1/open_eyes.png -duration=200;\n```\n\n### ease\n- 字符串\n\n填写缓动类型，控制动画的缓动效果，默认值为 `easeInOut`，可选值包括\n- `linear`：线性\n- `easeIn`：缓入\n- `easeOut`：缓出\n- `easeInOut`：缓入缓出\n- `circIn`：圆形缓入\n- `circOut`：圆形缓出\n- `circInOut`：圆形缓入缓出\n- `backIn`：起点回弹\n- `backOut`：终点回弹\n- `backInOut`：起止回弹\n- `bounceIn`：起点弹跳\n- `bounceOut`：终点弹跳\n- `bounceInOut`：起止弹跳\n- `anticipate`：预先反向\n\n任何其他字符串都会回退到默认值。\n\n作用于默认入场动画。\n``` webgal\nchangeFigure:1/open_eyes.png -ease=easeOut;\n```\n\n### enterDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n入场动画时长。若未填写，默认取 `duration` 的值（默认 300）。\n\n``` webgal\nchangeFigure:1/open_eyes.png -enterDuration=200;\n```\n\n### exitDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n退场动画时长。若未填写，默认值为 450。\n\n``` webgal\nchangeFigure:1/open_eyes.png -exitDuration=300;\n```\n\n### left\n- 布尔值\n\n当值为 `true` 时，新立绘出场时将位于舞台左侧，对象坐标原点也会向左偏移。\n若参数 `id` 未填写或值为空字符串时，默认赋予该立绘以 `fig-left` 的 id。\n\n> [!WARNING]\n> 从 v4.6.4 起，改变同一 `id` 立绘的方位会触发替换并重置旧效果。如果只需移动在场立绘并保留效果，请使用 `setTransform`、`setAnimation`、`setTempAnimation` 等命令。\n\n``` webgal\nchangeFigure:1/open_eyes.png -left;\n```\n\n### right\n- 布尔值\n\n当值为 `true` 时，新立绘出场时将位于舞台右侧，对象坐标原点也会向右偏移。\n若参数 `id` 未填写或值为空字符串时，默认赋予该立绘以 `fig-right` 的 id。\n\n> [!WARNING]\n> 从 v4.6.4 起，改变同一 `id` 立绘的方位会触发替换并重置旧效果。如果只需移动在场立绘并保留效果，请使用 `setTransform`、`setAnimation`、`setTempAnimation` 等命令。\n\n``` webgal\nchangeFigure:1/open_eyes.png -right;\n```\n\n### id\n- 字符串\n\n填写名称作为该立绘的唯一标识符，并将该立绘视作自由立绘。\n\n若未填写该参数，或值为空字符串时\n- 若 `left` 参数为 `true`，则默认赋予该立绘以 `fig-left` 的 id\n- 若 `right` 参数为 `true`，则默认赋予该立绘以 `fig-right` 的 id\n- 若 `left` 和 `right` 参数均为 `false`，则默认赋予该立绘以 `fig-center` 的 id\n\n``` webgal\n; 填写了不同 id 后，即使初始位置相同，立绘也不会相互顶替。\nchangeFigure:1/open_eyes.png -id=aaa;\nchangeFigure:2/open_eyes.png -id=bbb;\n; 此时 -left -right 仅与初始位置有关，可以与 -id 一起使用。\nchangeFigure:3/open_eyes.png -id=ccc -left;\n```\n\n### zIndex\n- 数字 (整数)\n- 范围: 0 到正无穷\n\n立绘的层级，数值越大，立绘图层越靠上。如果数值相同，则入场较晚的立绘图层会更靠上。\n若不填写该参数，默认值为0。\n\n``` webgal\n; 立绘 aaa 会在立绘 bbb 上方。\nchangeFigure:1/open_eyes.png -id=aaa -zIndex=2;\nchangeFigure:2/open_eyes.png -id=bbb -zIndex=1;\n```\n\n### blendMode\n- 字符串\n- 默认值：`normal`\n\n设置立绘的混合模式。仅在立绘出场或替换立绘时生效。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -blendMode=add;\n```\n\n### clear\n- 布尔值\n\n将语句内容替换为空字符串。\n\n``` webgal\nchangeFigure:1/open_eyes.png -clear;\n```\n\n### none\n- 布尔值\n\n将语句内容替换为空字符串。\n\n``` webgal\nchangeFigure:1/open_eyes.png -none;\n```\n\n### animationFlag\n- 字符串\n\n图片立绘差分动画标志。当前云端引擎会将此值写入 `figureAssociatedAnimation`，但嘴型同步和眨眼动画实际按目标立绘 id 读取 `mouthOpen`、`mouthHalfOpen`、`mouthClose`、`eyesOpen`、`eyesClose` 等差分资源；`animationFlag` 本身暂未被后续逻辑读取。\n\n### mouthOpen\n- 字符串\n\n填写图片立绘的路径，作为张嘴时的立绘差分。\n\n``` webgal\nchangeFigure:1/open_eyes.png -mouthOpen=1/open_mouth.png;\n```\n\n### mouthHalfOpen\n- 字符串\n\n填写图片立绘的路径，作为半张嘴时的立绘差分。\n\n``` webgal\nchangeFigure:1/open_eyes.png -mouthHalfOpen=1/halfopen_mouth.png;\n```\n\n### mouthClose\n- 字符串\n\n填写图片立绘的路径，作为闭嘴时的立绘差分。\n\n``` webgal\nchangeFigure:1/open_eyes.png -mouthClose=1/closed_mouth.png;\n```\n\n### eyesOpen\n- 字符串\n\n填写图片立绘的路径，作为睁眼时的立绘差分。\n\n``` webgal\nchangeFigure:1/open_eyes.png -eyesOpen=1/open_eyes.png;\n```\n\n### eyesClose\n- 字符串\n\n填写图片立绘的路径，作为闭眼时的立绘差分。\n\n``` webgal\nchangeFigure:1/open_eyes.png -eyesClose=1/closed_eyes.png;\n```\n\n### motion\n- 字符串\n\n对于 Live2D 立绘或 Spine 立绘，填写动作名称，播放对应的动作动画。\n\n``` webgal\nchangeFigure:character_a/model.json -motion=sad;\nchangeFigure:character_a/model.json -motion=smile;\n```\n\n### skin\n- 字符串\n\n对于 Spine 立绘，填写皮肤名称，切换到对应的 skin。\n如需同时切换 Spine 的动画与皮肤，继续使用 `motion` 指定动画，使用 `skin` 指定皮肤。\n\n``` webgal\nchangeFigure:character_x/model.json?type=spine -skin=default;\nchangeFigure:character_x/model.json?type=spine -motion=anime_00_wait -skin=03_surprise;\n```\n\n### expression\n- 字符串\n\n对于 Live2D 立绘，填写表情名称，切换对应的表情。\n\n``` webgal\nchangeFigure:character_a/model.json -expression=smile;\nchangeFigure:character_a/model.json -expression=sad;\n```\n\n### bounds\n- 字符串\n\n对于 Live2D 立绘，填写 number[4] 数组，拓展或收缩立绘的显示区域。\n以向右和向下为正方向，顺序为 `左,上,右,下`。\nx 轴以向右为正方向，y 轴以向下为正方向。\n\n> [!WARNING]\n> 从 v4.6.4 起，显式改变绘制范围会触发立绘替换并重置旧效果。省略此参数时，会沿用原来的绘制范围。\n\n``` webgal\n; 往左和往右拓展 300 像素\nchangeFigure:character_a/model.json -bounds=-300,0,300,0;\n```\n\n### blink\n- 字符串\n\n对于 Live2D 立绘，填写 json 字符串，控制眨眼参数。\n通常不需要书写所有的属性, 没填写的属性会继承上一次设置的值, 立绘出场时会继承默认值。\n\n参数有\n- `\"blinkInterval\"`: 数字，眨眼间隔，单位毫秒，默认值 24 小时\n- `\"blinkIntervalRandom\"`: 数字，眨眼间隔随机值，单位毫秒，默认值 1000\n- `\"closingDuration\"`: 数字，闭眼持续时间，单位毫秒，默认值 100\n- `\"closedDuration\"`: 数字，闭眼时间，单位毫秒，默认值 50\n- `\"openingDuration\"`: 数字，睁眼持续时间，单位毫秒，默认值 150\n\n``` webgal\nchangeFigure:character_a/model.json -blink={\"blinkInterval\":5000,\"blinkIntervalRandom\":2000,\"closingDuration\":100,\"closedDuration\":50,\"openingDuration\":150};\n```\n\n### focus\n- 字符串\n\n对于 Live2D 立绘，填写 json 字符串，控制立绘的注视参数。\n通常不需要书写所有的属性, 没填写的属性会继承上一次设置的值, 立绘出场时会继承默认值。\nx 轴以向右为正方向，y 轴以向上为正方向。\n\n参数有\n- `\"x\"`: 数字，注视点的 x 坐标，范围 -1 到 1，默认值 0\n- `\"y\"`: 数字，注视点的 y 坐标，范围 -1 到 1，默认值 0\n- `\"instant\"`: 布尔值，是否立即转向注视点，默认值 false\n\n``` webgal\nchangeFigure:character_a/model.json -focus={\"x\":0.5,\"y\":0.2,\"instant\":false};\n```"
+      "document": "# changeFigure\n\n立绘入场, 替换立绘, 立绘退场，设置立绘参数的四合一命令。\n\n## 语句内容\n\n填写立绘的路径。当文件路径为空或为 `none` 时，表示立绘退场。\n详情请见[背景与立绘](https://docs.openwebgal.com/webgal-script/bg-and-figure.html)。\n\n``` webgal\n; 如果没有立绘存在，则此句表示立绘入场。\nchangeFigure:1/open_eyes.png;\n; 如果已有立绘存在，则此句表示替换立绘。\nchangeFigure:2/open_eyes.png;\n; 如果填写 none 或者不填，则此句表示立绘退场。\nchangeFigure:none;\n```\n\n如果立绘的路径、`id` 和方位保持不变，且没有通过 `bounds` 改变 Live2D 绘制范围，则不会触发入场或退场动画，而是将新参数应用到目标立绘上。\n\n> [!WARNING]\n> 从 v4.6.4 起，同一路径、同一 `id` 的立绘在方位（`-left`、`-right` 或默认居中）或 Live2D 绘制范围变化时，也会按替换立绘处理，清除旧的变换、滤镜等效果。更新动作、表情时应保持原来的方位；省略 `bounds` 会沿用原来的绘制范围。\n\n``` webgal\n; Live2d 立绘入场\nchangeFigure:character_a/model.json -id=aaa -left;\n; 修改 Live2d 立绘的动作表情\nchangeFigure:character_a/model.json -id=aaa -left -motion=smile -expression=sad;\n; 省略 -left 会改为居中，触发替换并重置旧效果。\nchangeFigure:character_a/model.json -id=aaa -motion=smile;\n```\n\n目前 WebGAL 支持图片立绘，Live2D 立绘和 Spine 立绘。\n\n### 图片立绘\n\n任何不是 Live2D 或 Spine 的格式，都将尝试作为图片立绘导入。\n``` webgal\nchangeFigure:1/open_eyes.png;\n```\n\n### Live2D 立绘\n\n> [!NOTE]\n> 使用 Live2D 需要开发者做一些准备工作，详情请见 [关于Live2D](https://docs.openwebgal.com/live2D.html)。\n\n填入 Live2D 模型 (.json/.model3.json) 的路径，WebGAL 会加载 Live2D 模型。\n\n``` webgal\nchangeFigure:character_a/model.json;\n```\n\n### Spine 立绘\n\n> [!NOTE]\n> 使用 Spine 需要开发者做一些准备工作，详情请见 [关于Spine](https://docs.openwebgal.com/spine.html)。\n\n如果您的 Spine 模型是 .skel 格式，您可以直接填写该文件的路径。\n\n``` webgal\nchangeFigure:character_x/model.skel;\n```\n\n如果您的 Spine 模型是 .json 格式，您需要在路径后指定立绘类型为 Spine，避免误当作 Live2D 模型导入。\n\n``` webgal\nchangeFigure:character_x/model.json?type=spine;\n```\n\n## 参数\n\n### transform\n- 字符串\n\n填写 json 字符串，控制舞台对象的变换与效果。详情请见 [变换效果参考](https://docs.openwebgal.com/script-reference/others/transform-reference.html) 。\n\n> [!WARNING]\n> 此参数仅在对象入场，或替换对象时生效。如果需要修改在场对象的变换效果，请使用 `setTransform`、`setAnimation`、`setTempAnimation` 等命令。\n> 若使用了 `enter` 参数指定入场动画，该参数将不起作用。\n\n``` webgal\nchangeFigure:1/open_eyes.png -transform={\"position\":{\"x\":-50,\"y\":-20},\"rotation\":0.1,\"scale\":{\"x\":1.2,\"y\":1.2},\"brightness\":0.5,\"blur\":10};\n```\n\n### enter\n- 字符串\n\n填写动画名称，对象出场时将播放该动画，顶替默认的透明度淡入的入场动画。\n\n``` webgal\nchangeFigure:1/open_eyes.png -enter=enter-from-left;\n```\n\n### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\nchangeFigure:1/open_eyes.png -exit=exit-to-right;\n```\n\n### ignoreDefault\n- 布尔值\n\n进场、退场动画（包括 `-transform` 产生的进场动画）只修改其中写出的属性，未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)保持现有的值，不会被重置为默认值。\n\n此参数只对旧格式（关键帧数组）的动画生效。\n\n``` webgal\nchangeFigure:1/open_eyes.png -enter=my-enter -ignoreDefault;\n```\n\n### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n作用于默认入场动画，默认值为 300。\n``` webgal\nchangeFigure:1/open_eyes.png -duration=200;\n```\n\n### ease\n- 字符串\n\n填写缓动类型，控制动画的缓动效果，默认值为 `easeInOut`，可选值包括\n- `linear`：线性\n- `easeIn`：缓入\n- `easeOut`：缓出\n- `easeInOut`：缓入缓出\n- `circIn`：圆形缓入\n- `circOut`：圆形缓出\n- `circInOut`：圆形缓入缓出\n- `backIn`：起点回弹\n- `backOut`：终点回弹\n- `backInOut`：起止回弹\n- `bounceIn`：起点弹跳\n- `bounceOut`：终点弹跳\n- `bounceInOut`：起止弹跳\n- `anticipate`：预先反向\n\n任何其他字符串都会回退到默认值。\n\n作用于默认入场动画。\n``` webgal\nchangeFigure:1/open_eyes.png -ease=easeOut;\n```\n\n### enterDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n入场动画时长。若未填写，默认取 `duration` 的值（默认 300）。\n\n``` webgal\nchangeFigure:1/open_eyes.png -enterDuration=200;\n```\n\n### exitDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n退场动画时长。若未填写，默认值为 450。\n\n``` webgal\nchangeFigure:1/open_eyes.png -exitDuration=300;\n```\n\n### left\n- 布尔值\n\n当值为 `true` 时，新立绘出场时将位于舞台左侧，对象坐标原点也会向左偏移。\n若参数 `id` 未填写或值为空字符串时，默认赋予该立绘以 `fig-left` 的 id。\n\n> [!WARNING]\n> 从 v4.6.4 起，改变同一 `id` 立绘的方位会触发替换并重置旧效果。如果只需移动在场立绘并保留效果，请使用 `setTransform`、`setAnimation`、`setTempAnimation` 等命令。\n\n``` webgal\nchangeFigure:1/open_eyes.png -left;\n```\n\n### right\n- 布尔值\n\n当值为 `true` 时，新立绘出场时将位于舞台右侧，对象坐标原点也会向右偏移。\n若参数 `id` 未填写或值为空字符串时，默认赋予该立绘以 `fig-right` 的 id。\n\n> [!WARNING]\n> 从 v4.6.4 起，改变同一 `id` 立绘的方位会触发替换并重置旧效果。如果只需移动在场立绘并保留效果，请使用 `setTransform`、`setAnimation`、`setTempAnimation` 等命令。\n\n``` webgal\nchangeFigure:1/open_eyes.png -right;\n```\n\n### left13 / right13 / left14 / right14\n- 布尔值\n\n将新立绘放在舞台的其他预设位置。与 `left`、`right` 靠边对齐不同，这四个位置以立绘中心对齐：\n- `left13`：立绘中心位于舞台左侧 1/3 处\n- `right13`：立绘中心位于舞台右侧 1/3 处（即 2/3 处）\n- `left14`：立绘中心位于舞台左侧 1/4 处\n- `right14`：立绘中心位于舞台右侧 1/4 处（即 3/4 处）\n\n若参数 `id` 未填写或值为空字符串时，默认赋予该立绘以 `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14` 的 id。\n\n``` webgal\nchangeFigure:1/open_eyes.png -left13;\nchangeFigure:2/open_eyes.png -right13;\n```\n\n### id\n- 字符串\n\n填写名称作为该立绘的唯一标识符，并将该立绘视作自由立绘。\n\n若未填写该参数，或值为空字符串时\n- 若 `left` 参数为 `true`，则默认赋予该立绘以 `fig-left` 的 id\n- 若 `right` 参数为 `true`，则默认赋予该立绘以 `fig-right` 的 id\n- 若 `left` 和 `right` 参数均为 `false`，则默认赋予该立绘以 `fig-center` 的 id\n\n``` webgal\n; 填写了不同 id 后，即使初始位置相同，立绘也不会相互顶替。\nchangeFigure:1/open_eyes.png -id=aaa;\nchangeFigure:2/open_eyes.png -id=bbb;\n; 此时 -left -right 仅与初始位置有关，可以与 -id 一起使用。\nchangeFigure:3/open_eyes.png -id=ccc -left;\n```\n\n### zIndex\n- 数字 (整数)\n- 范围: 0 到正无穷\n\n立绘的层级，数值越大，立绘图层越靠上。如果数值相同，则入场较晚的立绘图层会更靠上。\n若不填写该参数，默认值为0。\n\n``` webgal\n; 立绘 aaa 会在立绘 bbb 上方。\nchangeFigure:1/open_eyes.png -id=aaa -zIndex=2;\nchangeFigure:2/open_eyes.png -id=bbb -zIndex=1;\n```\n\n### blendMode\n- 字符串\n- 默认值：`normal`\n\n设置立绘的混合模式。仅在立绘出场或替换立绘时生效。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -blendMode=add;\n```\n\n### clear\n- 布尔值\n\n将语句内容替换为空字符串。\n\n``` webgal\nchangeFigure:1/open_eyes.png -clear;\n```\n\n### none\n- 布尔值\n\n将语句内容替换为空字符串。\n\n``` webgal\nchangeFigure:1/open_eyes.png -none;\n```\n\n### animationFlag\n- 字符串\n\n图片立绘差分动画标志。当前云端引擎会将此值写入 `figureAssociatedAnimation`，但嘴型同步和眨眼动画实际按目标立绘 id 读取 `mouthOpen`、`mouthHalfOpen`、`mouthClose`、`eyesOpen`、`eyesClose` 等差分资源；`animationFlag` 本身暂未被后续逻辑读取。\n\n### mouthOpen\n- 字符串\n\n填写图片立绘的路径，作为张嘴时的立绘差分。\n\n``` webgal\nchangeFigure:1/open_eyes.png -mouthOpen=1/open_mouth.png;\n```\n\n### mouthHalfOpen\n- 字符串\n\n填写图片立绘的路径，作为半张嘴时的立绘差分。\n\n``` webgal\nchangeFigure:1/open_eyes.png -mouthHalfOpen=1/halfopen_mouth.png;\n```\n\n### mouthClose\n- 字符串\n\n填写图片立绘的路径，作为闭嘴时的立绘差分。\n\n``` webgal\nchangeFigure:1/open_eyes.png -mouthClose=1/closed_mouth.png;\n```\n\n### eyesOpen\n- 字符串\n\n填写图片立绘的路径，作为睁眼时的立绘差分。\n\n``` webgal\nchangeFigure:1/open_eyes.png -eyesOpen=1/open_eyes.png;\n```\n\n### eyesClose\n- 字符串\n\n填写图片立绘的路径，作为闭眼时的立绘差分。\n\n``` webgal\nchangeFigure:1/open_eyes.png -eyesClose=1/closed_eyes.png;\n```\n\n### motion\n- 字符串\n\n对于 Live2D 立绘或 Spine 立绘，填写动作名称，播放对应的动作动画。\n\n``` webgal\nchangeFigure:character_a/model.json -motion=sad;\nchangeFigure:character_a/model.json -motion=smile;\n```\n\n### skin\n- 字符串\n\n对于 Spine 立绘，填写皮肤名称，切换到对应的 skin。\n如需同时切换 Spine 的动画与皮肤，继续使用 `motion` 指定动画，使用 `skin` 指定皮肤。\n\n``` webgal\nchangeFigure:character_x/model.json?type=spine -skin=default;\nchangeFigure:character_x/model.json?type=spine -motion=anime_00_wait -skin=03_surprise;\n```\n\n### expression\n- 字符串\n\n对于 Live2D 立绘，填写表情名称，切换对应的表情。\n\n``` webgal\nchangeFigure:character_a/model.json -expression=smile;\nchangeFigure:character_a/model.json -expression=sad;\n```\n\n### bounds\n- 字符串\n\n对于 Live2D 立绘，填写 number[4] 数组，拓展或收缩立绘的显示区域。\n以向右和向下为正方向，顺序为 `左,上,右,下`。\nx 轴以向右为正方向，y 轴以向下为正方向。\n\n> [!WARNING]\n> 从 v4.6.4 起，显式改变绘制范围会触发立绘替换并重置旧效果。省略此参数时，会沿用原来的绘制范围。\n\n``` webgal\n; 往左和往右拓展 300 像素\nchangeFigure:character_a/model.json -bounds=-300,0,300,0;\n```\n\n### blink\n- 字符串\n\n对于 Live2D 立绘，填写 json 字符串，控制眨眼参数。\n通常不需要书写所有的属性, 没填写的属性会继承上一次设置的值, 立绘出场时会继承默认值。\n\n参数有\n- `\"blinkInterval\"`: 数字，眨眼间隔，单位毫秒，默认值 24 小时\n- `\"blinkIntervalRandom\"`: 数字，眨眼间隔随机值，单位毫秒，默认值 1000\n- `\"closingDuration\"`: 数字，闭眼持续时间，单位毫秒，默认值 100\n- `\"closedDuration\"`: 数字，闭眼时间，单位毫秒，默认值 50\n- `\"openingDuration\"`: 数字，睁眼持续时间，单位毫秒，默认值 150\n\n``` webgal\nchangeFigure:character_a/model.json -blink={\"blinkInterval\":5000,\"blinkIntervalRandom\":2000,\"closingDuration\":100,\"closedDuration\":50,\"openingDuration\":150};\n```\n\n### focus\n- 字符串\n\n对于 Live2D 立绘，填写 json 字符串，控制立绘的注视参数。\n通常不需要书写所有的属性, 没填写的属性会继承上一次设置的值, 立绘出场时会继承默认值。\nx 轴以向右为正方向，y 轴以向上为正方向。\n\n参数有\n- `\"x\"`: 数字，注视点的 x 坐标，范围 -1 到 1，默认值 0\n- `\"y\"`: 数字，注视点的 y 坐标，范围 -1 到 1，默认值 0\n- `\"instant\"`: 布尔值，是否立即转向注视点，默认值 false\n\n``` webgal\nchangeFigure:character_a/model.json -focus={\"x\":0.5,\"y\":0.2,\"instant\":false};\n```"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/changeFigure.html#语句内容",
@@ -199,7 +207,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -216,6 +224,10 @@
       "exit": {
         "link": "https://docs.openwebgal.com/script-reference/commands/changeFigure.html#exit",
         "document": "### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\nchangeFigure:1/open_eyes.png -exit=exit-to-right;\n```"
+      },
+      "ignoreDefault": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/changeFigure.html#ignoreDefault",
+        "document": "### ignoreDefault\n- 布尔值\n\n进场、退场动画（包括 `-transform` 产生的进场动画）只修改其中写出的属性，未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)保持现有的值，不会被重置为默认值。\n\n此参数只对旧格式（关键帧数组）的动画生效。\n\n``` webgal\nchangeFigure:1/open_eyes.png -enter=my-enter -ignoreDefault;\n```"
       },
       "duration": {
         "link": "https://docs.openwebgal.com/script-reference/commands/changeFigure.html#duration",
@@ -240,6 +252,10 @@
       "right": {
         "link": "https://docs.openwebgal.com/script-reference/commands/changeFigure.html#right",
         "document": "### right\n- 布尔值\n\n当值为 `true` 时，新立绘出场时将位于舞台右侧，对象坐标原点也会向右偏移。\n若参数 `id` 未填写或值为空字符串时，默认赋予该立绘以 `fig-right` 的 id。\n\n> [!WARNING]\n> 从 v4.6.4 起，改变同一 `id` 立绘的方位会触发替换并重置旧效果。如果只需移动在场立绘并保留效果，请使用 `setTransform`、`setAnimation`、`setTempAnimation` 等命令。\n\n``` webgal\nchangeFigure:1/open_eyes.png -right;\n```"
+      },
+      "left13 / right13 / left14 / right14": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/changeFigure.html#left13 / right13 / left14 / right14",
+        "document": "### left13 / right13 / left14 / right14\n- 布尔值\n\n将新立绘放在舞台的其他预设位置。与 `left`、`right` 靠边对齐不同，这四个位置以立绘中心对齐：\n- `left13`：立绘中心位于舞台左侧 1/3 处\n- `right13`：立绘中心位于舞台右侧 1/3 处（即 2/3 处）\n- `left14`：立绘中心位于舞台左侧 1/4 处\n- `right14`：立绘中心位于舞台右侧 1/4 处（即 3/4 处）\n\n若参数 `id` 未填写或值为空字符串时，默认赋予该立绘以 `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14` 的 id。\n\n``` webgal\nchangeFigure:1/open_eyes.png -left13;\nchangeFigure:2/open_eyes.png -right13;\n```"
       },
       "id": {
         "link": "https://docs.openwebgal.com/script-reference/commands/changeFigure.html#id",
@@ -311,6 +327,50 @@
       }
     }
   },
+  "changeFigureDiff": {
+    "command": {
+      "link": "https://docs.openwebgal.com/script-reference/commands/changeFigureDiff.html",
+      "document": "# changeFigureDiff\n\n切换图片立绘的差分，例如更换表情。\n\n## 语句内容\n\n填写差分图片的路径。\n\n``` webgal\nchangeFigure:hero/normal.png -id=hero;\n; 将立绘 hero 切换为笑脸差分\nchangeFigureDiff:hero/smile.png -id=hero;\n```\n\n与 [changeFigure](https://docs.openwebgal.com/script-reference/commands/changeFigure.html) 替换立绘不同，`changeFigureDiff` 只替换图片，立绘的其余状态全部保留，包括变换效果、层级（`zIndex`）、混合模式和入退场设置。\n切换差分不算退场，不会播放退场动画。这些设置会在之后用 `changeFigure` 真正换走立绘时生效。\n\n``` webgal\nchangeFigure:hero/normal.png -id=hero -exit=exit-to-right;\n; 切换差分，不播放退场动画\nchangeFigureDiff:hero/smile.png -id=hero;\n; 换走立绘，smile.png 以 exit-to-right 退场\nchangeFigure:other/normal.png -id=hero;\n```\n\n当新旧两张图片的尺寸完全一致且都已加载完成时，差分会以约 200 毫秒的交叉混合切换；否则旧图淡出、新图淡入，立绘的变换保持不变。\n\n> [!NOTE]\n> - Live2D 与 Spine 立绘有各自的表情与动作系统，请使用 `changeFigure` 的 `motion`、`expression` 等参数。当前立绘或目标是模型时，此句不会执行。\n> - 若没有可替换的立绘，或语句内容为 `none`，此句按 `changeFigure` 处理。\n> - 如需同时修改变换、动画等参数，请使用 `changeFigure`。\n\n## 参数\n\n除以下参数和 `next`、`continue`、`when` 等通用参数外，其余参数会被忽略，并在控制台给出警告。\n\n### id\n- 字符串\n\n要切换差分的立绘 id。未填写时，按 `left`、`right` 等位置参数确定目标立绘，默认为中间立绘。\n\n``` webgal\nchangeFigureDiff:hero/smile.png -id=hero;\n```\n\n### left\n- 布尔值\n\n未填写 `id` 时，切换左侧立绘的差分。\n\n``` webgal\nchangeFigure:hero/normal.png -left;\nchangeFigureDiff:hero/smile.png -left;\n```\n\n### right\n- 布尔值\n\n未填写 `id` 时，切换右侧立绘的差分。\n\n``` webgal\nchangeFigure:hero/normal.png -right;\nchangeFigureDiff:hero/smile.png -right;\n```\n\n### left13 / right13 / left14 / right14\n- 布尔值\n\n未填写 `id` 时，切换对应位置立绘的差分。\n\n``` webgal\nchangeFigure:hero/normal.png -left13;\nchangeFigureDiff:hero/smile.png -left13;\n```\n\n### mouthOpen、mouthHalfOpen、mouthClose、eyesOpen、eyesClose、animationFlag\n- 字符串\n\n口型与眨眼差分，用法与 [changeFigure](https://docs.openwebgal.com/script-reference/commands/changeFigure.html#mouthopen) 相同。\n口型、眨眼图通常与表情配套，因此切换差分时会按本句参数整体替换，未填写的项即不启用。\n\n``` webgal\nchangeFigure:hero/normal.png -id=hero -mouthOpen=hero/normal_open.png -mouthClose=hero/normal.png;\n; 笑脸差分使用配套的口型图\nchangeFigureDiff:hero/smile.png -id=hero -mouthOpen=hero/smile_open.png -mouthClose=hero/smile.png;\n```"
+    },
+    "content": {
+      "link": "https://docs.openwebgal.com/script-reference/commands/changeFigureDiff.html#语句内容",
+      "document": "填写差分图片的路径。\n\n``` webgal\nchangeFigure:hero/normal.png -id=hero;\n; 将立绘 hero 切换为笑脸差分\nchangeFigureDiff:hero/smile.png -id=hero;\n```\n\n与 [changeFigure](https://docs.openwebgal.com/script-reference/commands/changeFigure.html) 替换立绘不同，`changeFigureDiff` 只替换图片，立绘的其余状态全部保留，包括变换效果、层级（`zIndex`）、混合模式和入退场设置。\n切换差分不算退场，不会播放退场动画。这些设置会在之后用 `changeFigure` 真正换走立绘时生效。\n\n``` webgal\nchangeFigure:hero/normal.png -id=hero -exit=exit-to-right;\n; 切换差分，不播放退场动画\nchangeFigureDiff:hero/smile.png -id=hero;\n; 换走立绘，smile.png 以 exit-to-right 退场\nchangeFigure:other/normal.png -id=hero;\n```\n\n当新旧两张图片的尺寸完全一致且都已加载完成时，差分会以约 200 毫秒的交叉混合切换；否则旧图淡出、新图淡入，立绘的变换保持不变。\n\n> [!NOTE]\n> - Live2D 与 Spine 立绘有各自的表情与动作系统，请使用 `changeFigure` 的 `motion`、`expression` 等参数。当前立绘或目标是模型时，此句不会执行。\n> - 若没有可替换的立绘，或语句内容为 `none`，此句按 `changeFigure` 处理。\n> - 如需同时修改变换、动画等参数，请使用 `changeFigure`。"
+    },
+    "arguments": {
+      "next": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/global.html#next",
+        "document": "### next\n- 布尔值\n\n当值为 `true` 时，在执行当前语句的同时，同步执行接下来的语句，直至找到 `next` 为 `false` 的语句为止。\n\n``` webgal\nlabel:loop;\n;\nchangeBg:bg.png -next;\nchangeFigure:1/open_eyes.png -next -id=aaa;\n角色名:背景，角色与这段话同时出现;\n;\nchangeBg:none -next;\nchangeFigure:none -next -id=aaa;\n角色名:背景，角色同时退场;\n;\njumpLabel:loop;\n```\n\n部分命令自带 `next` 参数，如\n- bgm\n- pixiPerform\n- pixiInit\n- miniAvatar\n- label\n- setVar\n- unlockCg\n- unlockBgm\n- filmMode\n- playEffect\n- setTransition\n- applyStyle\n\n部分命令与 `next` 参数不兼容，例如在 `wait` 命令加 `next` 参数, 等待不会生效。"
+      },
+      "when": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
+      },
+      "continue": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
+        "document": "### continue\n- 布尔值\n\n在这一句的演出结束后，自动执行下一句，即使玩家未开启自动播放。\n\n``` webgal\nchangeBg:bg.png -next;\nchangeFigure:1/open_eyes.png -transform={\"position\":{\"x\":-500}} -id=aaa -next;\nchangeFigure:2/open_eyes.png -transform={\"position\":{\"x\":500}} -id=bbb;\n;\nlabel:loop;\n;\nsetTransform:{\"position\":{\"x\":500}} -target=aaa -continue;\nsetTransform:{\"position\":{\"x\":-500}} -target=bbb -continue;\nsetTransform:{\"position\":{\"x\":-500}} -target=aaa -continue;\nsetTransform:{\"position\":{\"x\":500}} -target=bbb -continue;\n;\njumpLabel:loop;\n```\n\n部分命令自带 `continue` 参数，如\n- wait\n- intro (`hold` 与 `userForward` 均为 `false` 时)\n- playVideo"
+      },
+      "id": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/changeFigureDiff.html#id",
+        "document": "### id\n- 字符串\n\n要切换差分的立绘 id。未填写时，按 `left`、`right` 等位置参数确定目标立绘，默认为中间立绘。\n\n``` webgal\nchangeFigureDiff:hero/smile.png -id=hero;\n```"
+      },
+      "left": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/changeFigureDiff.html#left",
+        "document": "### left\n- 布尔值\n\n未填写 `id` 时，切换左侧立绘的差分。\n\n``` webgal\nchangeFigure:hero/normal.png -left;\nchangeFigureDiff:hero/smile.png -left;\n```"
+      },
+      "right": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/changeFigureDiff.html#right",
+        "document": "### right\n- 布尔值\n\n未填写 `id` 时，切换右侧立绘的差分。\n\n``` webgal\nchangeFigure:hero/normal.png -right;\nchangeFigureDiff:hero/smile.png -right;\n```"
+      },
+      "left13 / right13 / left14 / right14": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/changeFigureDiff.html#left13 / right13 / left14 / right14",
+        "document": "### left13 / right13 / left14 / right14\n- 布尔值\n\n未填写 `id` 时，切换对应位置立绘的差分。\n\n``` webgal\nchangeFigure:hero/normal.png -left13;\nchangeFigureDiff:hero/smile.png -left13;\n```"
+      },
+      "mouthOpen、mouthHalfOpen、mouthClose、eyesOpen、eyesClose、animationFlag": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/changeFigureDiff.html#mouthOpen、mouthHalfOpen、mouthClose、eyesOpen、eyesClose、animationFlag",
+        "document": "### mouthOpen、mouthHalfOpen、mouthClose、eyesOpen、eyesClose、animationFlag\n- 字符串\n\n口型与眨眼差分，用法与 [changeFigure](https://docs.openwebgal.com/script-reference/commands/changeFigure.html#mouthopen) 相同。\n口型、眨眼图通常与表情配套，因此切换差分时会按本句参数整体替换，未填写的项即不启用。\n\n``` webgal\nchangeFigure:hero/normal.png -id=hero -mouthOpen=hero/normal_open.png -mouthClose=hero/normal.png;\n; 笑脸差分使用配套的口型图\nchangeFigureDiff:hero/smile.png -id=hero -mouthOpen=hero/smile_open.png -mouthClose=hero/smile.png;\n```"
+      }
+    }
+  },
   "changeScene": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/changeScene.html",
@@ -327,7 +387,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -335,10 +395,98 @@
       }
     }
   },
+  "character": {
+    "command": {
+      "link": "https://docs.openwebgal.com/script-reference/commands/character.html",
+      "document": "# character\n\n显示、原地切换或关闭多层部件叠加的组合立绘。\n\n## 语句内容\n\n填写 `figure` 文件夹下的角色目录路径（该目录下需包含 `figure.json`），可在末尾通过 `.预设名` 指定要显示的预设；当内容为空或填写 `none` 时，表示组合立绘退场。完整流程指引请见[角色（组合立绘）](https://docs.openwebgal.com/webgal-script/character.html)。\n\n``` webgal\n; 显示组合立绘（默认使用 figure.json 中的第一个非空预设）\ncharacter:alice;\n; 切换为 smile 预设\ncharacter:alice.smile;\n; 支持子目录路径，仅最后一段路径中的最后一个 \".\" 视为预设分隔符\ncharacter:cast/alice.smile;\n; 组合立绘退场\ncharacter:none;\n```\n\n最终渲染的部件图层按以下优先级确定（顺序均为从底到顶）：\n\n1. 显式指定了 `-components` 参数时，按该参数列出的部件渲染，忽略语句内容中的 `.预设名`。\n2. 指定了 `.预设名` 时，按 `figure.json` 中对应预设的部件列表渲染；若该预设不存在或为空，将在控制台给出警告并回退到默认显示。\n3. 均未指定时，使用 `figure.json` 中第一个非空预设；若未定义任何有效预设，则按 `components` 数组的定义顺序渲染全部部件。\n\n当目标位置（或 `id`）已经是**同一角色且方位未变**时，切换预设或部件只做原地更新，不会触发入场或退场动画，已有的变换效果、层级（`zIndex`）、混合模式、退场设置以及正在运行的动画都会保留；若同时传入 `-transform`、`-zIndex`、`-blendMode` 或 `-exit`，也会直接应用到该角色上。若目标槽位为空、换成了其他角色，或改变了 `-left`、`-right` 等基础方位，则会清除旧效果并按入场或替换处理。\n\n``` webgal\ncharacter:alice -id=alice -left -exit=exit-to-left;\n; 原地切换表情预设，保留位置、变换与退场设置\ncharacter:alice.smile -id=alice -left;\n; 组合立绘同样可以作为 setTransform、setAnimation、setTempAnimation 的目标\nsetAnimation:shake -target=alice;\n; 退场时播放先前设置的 exit-to-left\ncharacter:none -id=alice;\n```\n\n> [!NOTE]\n> - 组合立绘自 v4.6.7 起提供。\n> - `character` 与 [changeFigure](https://docs.openwebgal.com/script-reference/commands/changeFigure.html) 共用舞台位置与 `id` 命名：在同一位置或同一 `id` 上放置组合立绘会顶替原有的普通立绘，反之亦然；但 `character:none` 只关闭组合立绘，`changeFigure:none` 只关闭普通立绘。\n> - 单图口型/眨眼参数（`mouthOpen`、`eyesOpen` 等）以及 Live2D/Spine 参数（`motion`、`skin`、`expression`、`bounds`、`blink`、`focus`）不适用于组合立绘，传入时会被忽略并在控制台提示。\n\n## 角色定义文件（figure.json）\n\n每个组合立绘对应 `game/figure/<角色目录>/figure.json`。在 WebGAL Terre 编辑器左侧边栏切换到**角色**选项卡即可新建角色，可视化添加部件图层、调整坐标偏移与缩放旋转，并编排表情或服装预设；也可以直接编写 `figure.json`：\n\n``` json\n{\n  \"version\": 1,\n  \"canvas\": { \"width\": 1200, \"height\": 2000 },\n  \"components\": [\n    { \"name\": \"base\", \"src\": \"body/base.png\", \"x\": 0, \"y\": 0 },\n    { \"name\": \"uniform\", \"src\": \"outfit/uniform.png\", \"x\": 120, \"y\": 420 },\n    { \"name\": \"casual\", \"src\": \"outfit/casual.png\", \"x\": 110, \"y\": 410 },\n    { \"name\": \"calm\", \"src\": \"face/calm.png\", \"x\": 430, \"y\": 210 },\n    { \"name\": \"smile\", \"src\": \"face/smile.png\", \"x\": 430, \"y\": 210 }\n  ],\n  \"presets\": {\n    \"normal\": [\"base\", \"uniform\", \"calm\"],\n    \"smile\": [\"base\", \"uniform\", \"smile\"],\n    \"casual_smile\": [\"base\", \"casual\", \"smile\"]\n  }\n}\n```\n\n| 字段 | 说明 |\n| :-- | :-- |\n| `version` | 模板版本号，固定为 `1` |\n| `canvas` | 可选，角色画布像素尺寸 `{\"width\": 宽, \"height\": 高}`（上限 `8192`）。省略时按已加载部件的包围盒自动推算；画布整体会与图片立绘一样按舞台高度等比缩放 |\n| `components` | 部件定义数组，按**从底到顶**的顺序排列 |\n| `presets` | 可选，预设字典，键为预设名，值为**从底到顶**排列的部件 `name` 数组 |\n\n`components` 中每个部件支持以下字段：\n\n| 字段 | 说明 |\n| :-- | :-- |\n| `name` | 必填，部件唯一名称，供 `presets` 与 `-components` 引用 |\n| `src` | 必填，相对当前角色目录的图片路径（支持 `png`、`webp`、`jpg`、`jpeg`、`avif`、`bmp`、`svg`，不可越出角色目录） |\n| `x`、`y` | 可选，部件左上角在角色画布上的像素坐标，默认为 `0` |\n| `width`、`height` | 可选，显式指定部件在画布上的绘制宽高（同时为正数时生效，优先于缩放比例） |\n| `scale`、`scaleX`、`scaleY` | 可选，部件缩放比例，默认为 `1`；`scaleX`、`scaleY` 可分别覆盖 `scale` |\n| `rotation` | 可选，部件绕自身中心顺时针旋转的弧度，默认为 `0` |\n\n## 参数\n\n### components\n- 字符串\n\n以英文逗号分隔的部件 `name` 列表，按从底到顶的顺序叠加渲染。指定此参数时，将忽略语句内容中的 `.预设名`。\n\n``` webgal\ncharacter:alice -components=base,casual,smile;\n```\n\n### transform\n- 字符串\n\n填写 JSON 字符串，控制组合立绘在舞台上的变换与滤镜效果，详情请见[变换效果参考](https://docs.openwebgal.com/script-reference/others/transform-reference.html)。无论角色入场、替换还是同槽位原地更新，此参数均可生效；但入场或替换时若通过 `enter` 指定了自定义入场动画，则此参数不起作用。\n\n``` webgal\ncharacter:alice -transform={\"position\":{\"x\":-50,\"y\":0},\"scale\":{\"x\":1.1,\"y\":1.1}};\n```\n\n### transformFrom\n- 字符串\n- 可选值：`current`、`default`\n- 默认值：`default`\n\n指定 `transform` 或入退场动画中未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性如何处理：\n- `default`：未写出的属性重置为默认变换。\n- `current`：以角色当前的变换为起点，仅修改写出的属性，未写出的属性保持当前值。\n\n``` webgal\ncharacter:alice -id=alice -transform={\"position\":{\"x\":-200}};\n; 保留 x=-200，仅将亮度降为 0.6\ncharacter:alice.smile -id=alice -transform={\"brightness\":0.6} -transformFrom=current;\n```\n\n### enter\n- 字符串\n\n填写动画名称，对象出场时将播放该动画，顶替默认的透明度淡入的入场动画。\n\n``` webgal\ncharacter:alice -enter=enter-from-left;\n```\n\n### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\ncharacter:alice -exit=exit-to-right;\n```\n\n### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n作用于默认入场动画及 `transform` 过渡动画，默认值为 300。\n``` webgal\ncharacter:alice -duration=200;\n```\n\n### ease\n- 字符串\n\n填写缓动类型，控制动画的缓动效果，默认值为 `easeInOut`，可选值包括\n- `linear`：线性\n- `easeIn`：缓入\n- `easeOut`：缓出\n- `easeInOut`：缓入缓出\n- `circIn`：圆形缓入\n- `circOut`：圆形缓出\n- `circInOut`：圆形缓入缓出\n- `backIn`：起点回弹\n- `backOut`：终点回弹\n- `backInOut`：起止回弹\n- `bounceIn`：起点弹跳\n- `bounceOut`：终点弹跳\n- `bounceInOut`：起止弹跳\n- `anticipate`：预先反向\n\n任何其他字符串都会回退到默认值。\n\n作用于默认入场动画及 `transform` 过渡动画。\n``` webgal\ncharacter:alice -ease=easeOut;\n```\n\n### enterDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n入场动画时长（原地附带 `transform` 过渡且未指定 `enterDuration` 时取 `duration`）。若未填写，默认取 `duration` 的值（默认 300）。\n\n``` webgal\ncharacter:alice -enterDuration=200;\n```\n\n### exitDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n退场动画时长。若未填写，默认值为 450。\n\n``` webgal\ncharacter:alice -exitDuration=300;\n```\n\n### left\n- 布尔值\n\n当值为 `true` 时，组合立绘位于舞台左侧，对象坐标原点也会向左偏移。若未填写 `id`，默认赋予 `fig-left` 的 id。改变同一 `id` 角色的方位会触发替换并重置旧效果。\n\n``` webgal\ncharacter:alice -left;\n```\n\n### right\n- 布尔值\n\n当值为 `true` 时，组合立绘位于舞台右侧，对象坐标原点也会向右偏移。若未填写 `id`，默认赋予 `fig-right` 的 id。改变同一 `id` 角色的方位会触发替换并重置旧效果。\n\n``` webgal\ncharacter:alice -right;\n```\n\n### left13 / right13 / left14 / right14\n- 布尔值\n\n将组合立绘以中心对齐放在舞台预设分位处（左侧 1/3、右侧 1/3、左侧 1/4、右侧 1/4）。若未填写 `id`，默认赋予 `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14` 的 id。\n\n``` webgal\ncharacter:alice -left13;\ncharacter:bob -right13;\n```\n\n### id\n- 字符串\n\n指定组合立绘的唯一标识符，可与位置参数配合控制初始位置。未填写时按位置参数赋予 `fig-center`、`fig-left`、`fig-right` 等默认 id。\n\n``` webgal\ncharacter:alice -id=alice -left;\ncharacter:alice.smile -id=alice -left;\ncharacter:none -id=alice;\n```\n\n### zIndex\n- 数字 (整数)\n- 范围: 0 到正无穷\n\n立绘的层级，数值越大越靠上；数值相同时入场较晚的立绘更靠上。默认值为 0，入场与原地更新时均可修改。\n\n``` webgal\ncharacter:alice -id=alice -zIndex=2;\n```\n\n### blendMode\n- 字符串\n- 默认值：`normal`\n\n设置组合立绘的混合模式，入场与原地更新时均可生效。\n\n``` webgal\ncharacter:alice -id=alice -blendMode=add;\n```\n\n### clear\n- 布尔值\n\n将语句内容视为空字符串，使目标位置或 `id` 的组合立绘退场。\n\n``` webgal\ncharacter:alice -left -clear;\n```"
+    },
+    "content": {
+      "link": "https://docs.openwebgal.com/script-reference/commands/character.html#语句内容",
+      "document": "填写 `figure` 文件夹下的角色目录路径（该目录下需包含 `figure.json`），可在末尾通过 `.预设名` 指定要显示的预设；当内容为空或填写 `none` 时，表示组合立绘退场。完整流程指引请见[角色（组合立绘）](https://docs.openwebgal.com/webgal-script/character.html)。\n\n``` webgal\n; 显示组合立绘（默认使用 figure.json 中的第一个非空预设）\ncharacter:alice;\n; 切换为 smile 预设\ncharacter:alice.smile;\n; 支持子目录路径，仅最后一段路径中的最后一个 \".\" 视为预设分隔符\ncharacter:cast/alice.smile;\n; 组合立绘退场\ncharacter:none;\n```\n\n最终渲染的部件图层按以下优先级确定（顺序均为从底到顶）：\n\n1. 显式指定了 `-components` 参数时，按该参数列出的部件渲染，忽略语句内容中的 `.预设名`。\n2. 指定了 `.预设名` 时，按 `figure.json` 中对应预设的部件列表渲染；若该预设不存在或为空，将在控制台给出警告并回退到默认显示。\n3. 均未指定时，使用 `figure.json` 中第一个非空预设；若未定义任何有效预设，则按 `components` 数组的定义顺序渲染全部部件。\n\n当目标位置（或 `id`）已经是**同一角色且方位未变**时，切换预设或部件只做原地更新，不会触发入场或退场动画，已有的变换效果、层级（`zIndex`）、混合模式、退场设置以及正在运行的动画都会保留；若同时传入 `-transform`、`-zIndex`、`-blendMode` 或 `-exit`，也会直接应用到该角色上。若目标槽位为空、换成了其他角色，或改变了 `-left`、`-right` 等基础方位，则会清除旧效果并按入场或替换处理。\n\n``` webgal\ncharacter:alice -id=alice -left -exit=exit-to-left;\n; 原地切换表情预设，保留位置、变换与退场设置\ncharacter:alice.smile -id=alice -left;\n; 组合立绘同样可以作为 setTransform、setAnimation、setTempAnimation 的目标\nsetAnimation:shake -target=alice;\n; 退场时播放先前设置的 exit-to-left\ncharacter:none -id=alice;\n```\n\n> [!NOTE]\n> - 组合立绘自 v4.6.7 起提供。\n> - `character` 与 [changeFigure](https://docs.openwebgal.com/script-reference/commands/changeFigure.html) 共用舞台位置与 `id` 命名：在同一位置或同一 `id` 上放置组合立绘会顶替原有的普通立绘，反之亦然；但 `character:none` 只关闭组合立绘，`changeFigure:none` 只关闭普通立绘。\n> - 单图口型/眨眼参数（`mouthOpen`、`eyesOpen` 等）以及 Live2D/Spine 参数（`motion`、`skin`、`expression`、`bounds`、`blink`、`focus`）不适用于组合立绘，传入时会被忽略并在控制台提示。"
+    },
+    "arguments": {
+      "next": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/global.html#next",
+        "document": "### next\n- 布尔值\n\n当值为 `true` 时，在执行当前语句的同时，同步执行接下来的语句，直至找到 `next` 为 `false` 的语句为止。\n\n``` webgal\nlabel:loop;\n;\nchangeBg:bg.png -next;\nchangeFigure:1/open_eyes.png -next -id=aaa;\n角色名:背景，角色与这段话同时出现;\n;\nchangeBg:none -next;\nchangeFigure:none -next -id=aaa;\n角色名:背景，角色同时退场;\n;\njumpLabel:loop;\n```\n\n部分命令自带 `next` 参数，如\n- bgm\n- pixiPerform\n- pixiInit\n- miniAvatar\n- label\n- setVar\n- unlockCg\n- unlockBgm\n- filmMode\n- playEffect\n- setTransition\n- applyStyle\n\n部分命令与 `next` 参数不兼容，例如在 `wait` 命令加 `next` 参数, 等待不会生效。"
+      },
+      "when": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
+      },
+      "continue": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
+        "document": "### continue\n- 布尔值\n\n在这一句的演出结束后，自动执行下一句，即使玩家未开启自动播放。\n\n``` webgal\nchangeBg:bg.png -next;\nchangeFigure:1/open_eyes.png -transform={\"position\":{\"x\":-500}} -id=aaa -next;\nchangeFigure:2/open_eyes.png -transform={\"position\":{\"x\":500}} -id=bbb;\n;\nlabel:loop;\n;\nsetTransform:{\"position\":{\"x\":500}} -target=aaa -continue;\nsetTransform:{\"position\":{\"x\":-500}} -target=bbb -continue;\nsetTransform:{\"position\":{\"x\":-500}} -target=aaa -continue;\nsetTransform:{\"position\":{\"x\":500}} -target=bbb -continue;\n;\njumpLabel:loop;\n```\n\n部分命令自带 `continue` 参数，如\n- wait\n- intro (`hold` 与 `userForward` 均为 `false` 时)\n- playVideo"
+      },
+      "components": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#components",
+        "document": "### components\n- 字符串\n\n以英文逗号分隔的部件 `name` 列表，按从底到顶的顺序叠加渲染。指定此参数时，将忽略语句内容中的 `.预设名`。\n\n``` webgal\ncharacter:alice -components=base,casual,smile;\n```"
+      },
+      "transform": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#transform",
+        "document": "### transform\n- 字符串\n\n填写 JSON 字符串，控制组合立绘在舞台上的变换与滤镜效果，详情请见[变换效果参考](https://docs.openwebgal.com/script-reference/others/transform-reference.html)。无论角色入场、替换还是同槽位原地更新，此参数均可生效；但入场或替换时若通过 `enter` 指定了自定义入场动画，则此参数不起作用。\n\n``` webgal\ncharacter:alice -transform={\"position\":{\"x\":-50,\"y\":0},\"scale\":{\"x\":1.1,\"y\":1.1}};\n```"
+      },
+      "transformFrom": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#transformFrom",
+        "document": "### transformFrom\n- 字符串\n- 可选值：`current`、`default`\n- 默认值：`default`\n\n指定 `transform` 或入退场动画中未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性如何处理：\n- `default`：未写出的属性重置为默认变换。\n- `current`：以角色当前的变换为起点，仅修改写出的属性，未写出的属性保持当前值。\n\n``` webgal\ncharacter:alice -id=alice -transform={\"position\":{\"x\":-200}};\n; 保留 x=-200，仅将亮度降为 0.6\ncharacter:alice.smile -id=alice -transform={\"brightness\":0.6} -transformFrom=current;\n```"
+      },
+      "enter": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#enter",
+        "document": "### enter\n- 字符串\n\n填写动画名称，对象出场时将播放该动画，顶替默认的透明度淡入的入场动画。\n\n``` webgal\ncharacter:alice -enter=enter-from-left;\n```"
+      },
+      "exit": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#exit",
+        "document": "### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\ncharacter:alice -exit=exit-to-right;\n```"
+      },
+      "duration": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#duration",
+        "document": "### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n作用于默认入场动画及 `transform` 过渡动画，默认值为 300。\n``` webgal\ncharacter:alice -duration=200;\n```"
+      },
+      "ease": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#ease",
+        "document": "### ease\n- 字符串\n\n填写缓动类型，控制动画的缓动效果，默认值为 `easeInOut`，可选值包括\n- `linear`：线性\n- `easeIn`：缓入\n- `easeOut`：缓出\n- `easeInOut`：缓入缓出\n- `circIn`：圆形缓入\n- `circOut`：圆形缓出\n- `circInOut`：圆形缓入缓出\n- `backIn`：起点回弹\n- `backOut`：终点回弹\n- `backInOut`：起止回弹\n- `bounceIn`：起点弹跳\n- `bounceOut`：终点弹跳\n- `bounceInOut`：起止弹跳\n- `anticipate`：预先反向\n\n任何其他字符串都会回退到默认值。\n\n作用于默认入场动画及 `transform` 过渡动画。\n``` webgal\ncharacter:alice -ease=easeOut;\n```"
+      },
+      "enterDuration": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#enterDuration",
+        "document": "### enterDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n入场动画时长（原地附带 `transform` 过渡且未指定 `enterDuration` 时取 `duration`）。若未填写，默认取 `duration` 的值（默认 300）。\n\n``` webgal\ncharacter:alice -enterDuration=200;\n```"
+      },
+      "exitDuration": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#exitDuration",
+        "document": "### exitDuration\n- 数字\n- 单位：毫秒\n- 范围：0 到正无穷\n\n退场动画时长。若未填写，默认值为 450。\n\n``` webgal\ncharacter:alice -exitDuration=300;\n```"
+      },
+      "left": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#left",
+        "document": "### left\n- 布尔值\n\n当值为 `true` 时，组合立绘位于舞台左侧，对象坐标原点也会向左偏移。若未填写 `id`，默认赋予 `fig-left` 的 id。改变同一 `id` 角色的方位会触发替换并重置旧效果。\n\n``` webgal\ncharacter:alice -left;\n```"
+      },
+      "right": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#right",
+        "document": "### right\n- 布尔值\n\n当值为 `true` 时，组合立绘位于舞台右侧，对象坐标原点也会向右偏移。若未填写 `id`，默认赋予 `fig-right` 的 id。改变同一 `id` 角色的方位会触发替换并重置旧效果。\n\n``` webgal\ncharacter:alice -right;\n```"
+      },
+      "left13 / right13 / left14 / right14": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#left13 / right13 / left14 / right14",
+        "document": "### left13 / right13 / left14 / right14\n- 布尔值\n\n将组合立绘以中心对齐放在舞台预设分位处（左侧 1/3、右侧 1/3、左侧 1/4、右侧 1/4）。若未填写 `id`，默认赋予 `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14` 的 id。\n\n``` webgal\ncharacter:alice -left13;\ncharacter:bob -right13;\n```"
+      },
+      "id": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#id",
+        "document": "### id\n- 字符串\n\n指定组合立绘的唯一标识符，可与位置参数配合控制初始位置。未填写时按位置参数赋予 `fig-center`、`fig-left`、`fig-right` 等默认 id。\n\n``` webgal\ncharacter:alice -id=alice -left;\ncharacter:alice.smile -id=alice -left;\ncharacter:none -id=alice;\n```"
+      },
+      "zIndex": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#zIndex",
+        "document": "### zIndex\n- 数字 (整数)\n- 范围: 0 到正无穷\n\n立绘的层级，数值越大越靠上；数值相同时入场较晚的立绘更靠上。默认值为 0，入场与原地更新时均可修改。\n\n``` webgal\ncharacter:alice -id=alice -zIndex=2;\n```"
+      },
+      "blendMode": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#blendMode",
+        "document": "### blendMode\n- 字符串\n- 默认值：`normal`\n\n设置组合立绘的混合模式，入场与原地更新时均可生效。\n\n``` webgal\ncharacter:alice -id=alice -blendMode=add;\n```"
+      },
+      "clear": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/character.html#clear",
+        "document": "### clear\n- 布尔值\n\n将语句内容视为空字符串，使目标位置或 `id` 的组合立绘退场。\n\n``` webgal\ncharacter:alice -left -clear;\n```"
+      }
+    }
+  },
   "choose": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/choose.html",
-      "document": "# choose\n\n显示选项。\n\n## 语句内容\n\n填写多个选项。每个选项包括 __选项文本__ 和 __跳转目标__ 两个部分，用英文冒号 `:` 分割；每个选项之间用 `|` 分隔。\n详情请见[分支选择](https://docs.openwebgal.com/webgal-script/scenes.html#分支选择)。\n\n目前可以跳转至\n- 场景文件\n- 本场景的某个标签\n\n``` webgal\n角色A:今天去哪儿呢？;\nchoose:去商店:chapter_01/shop.txt|某人家里:chapter_01/house_b.txt|待在家里:home;\n;\nlabel:home;\n角色A:还是待在家里吧。;\n```\n\n在玩家选择一个选项前，`choose` 会暂停后续剧情和自动播放。玩家点击选项后，选项会消失，剧情会跳转到对应的场景文件或标签。\n\n如果选择了跳转至「场景文件」的选项，当前场景的后续命令将不会被执行。\n如果选择了无效的选项（如跳转目标不存在），WebGAL 会继续执行当前场景的后续命令。\n\n### 条件展示和条件启用\n\n每个选项可以在选项文本前添加条件前缀：\n\n- `(条件表达式)`：控制选项是否显示。\n- `[条件表达式]`：控制选项是否可点击。\n- `->`：分隔条件前缀和实际选项内容。\n\n``` webgal\nsetVar:hasTicket=true;\nsetVar:doorPower=1;\nchoose:(hasTicket==true)->出示门票:ticket|(doorPower>0)[doorPower>1]->强行开门:force|回家:home;\n;\nlabel:ticket;\n角色A:有票就能进去了。;\njumpLabel:end;\n;\nlabel:force;\n角色A:力量足够时才能选择这里。;\njumpLabel:end;\n;\nlabel:home;\n角色A:还是先回家吧。;\n;\nlabel:end;\n```\n\n在上面的例子中：\n\n- `出示门票` 只有在 `hasTicket==true` 时显示。\n- `强行开门` 只有在 `doorPower>0` 时显示，且只有在 `doorPower>1` 时可点击。\n- 没有条件前缀的选项始终显示且可点击。\n\n条件表达式的写法与通用参数 `-when` 相同，详情请见 [(global)](https://docs.openwebgal.com/script-reference/commands/global.html#when)。\n\n> [!WARNING]\n> `()` 和 `[]` 必须写在 `->` 左侧。若选项文本中需要显示冒号、分号或竖线等特殊符号，请使用转义写法，详情请见[特殊符号转义](https://docs.openwebgal.com/webgal-script/base.html#特殊符号转义)。"
+      "document": "# choose\n\n显示选项。\n\n## 语句内容\n\n填写多个选项。每个选项包括 __选项文本__ 和 __跳转目标__ 两个部分，用英文冒号 `:` 分割；每个选项之间用 `|` 分隔。\n详情请见[分支选择](https://docs.openwebgal.com/webgal-script/scenes.html#分支选择)。\n\n目前可以跳转至\n- 场景文件\n- 本场景的某个标签\n\n``` webgal\n角色A:今天去哪儿呢？;\nchoose:去商店:chapter_01/shop.txt|某人家里:chapter_01/house_b.txt|待在家里:home;\n;\nlabel:home;\n角色A:还是待在家里吧。;\n```\n\n在玩家选择一个选项前，`choose` 会暂停后续剧情和自动播放。玩家点击选项后，选项会消失，剧情会跳转到对应的场景文件或标签。\n\n如果选择了跳转至「场景文件」的选项，当前场景的后续命令将不会被执行。\n如果选择了无效的选项（如跳转目标不存在），WebGAL 会继续执行当前场景的后续命令。\n\n### 条件展示和条件启用\n\n每个选项可以在选项文本前添加条件前缀：\n\n- `(条件表达式)`：控制选项是否显示。\n- `[条件表达式]`：控制选项是否可点击。\n- `->`：分隔条件前缀和实际选项内容。\n\n``` webgal\nsetVar:hasTicket=true;\nsetVar:doorPower=1;\nchoose:(hasTicket==true)->出示门票:ticket|(doorPower>0)[doorPower>1]->强行开门:force|回家:home;\n;\nlabel:ticket;\n角色A:有票就能进去了。;\njumpLabel:end;\n;\nlabel:force;\n角色A:力量足够时才能选择这里。;\njumpLabel:end;\n;\nlabel:home;\n角色A:还是先回家吧。;\n;\nlabel:end;\n```\n\n在上面的例子中：\n\n- `出示门票` 只有在 `hasTicket==true` 时显示。\n- `强行开门` 只有在 `doorPower>0` 时显示，且只有在 `doorPower>1` 时可点击。\n- 没有条件前缀的选项始终显示且可点击。\n\n条件表达式的写法与通用参数 `-when` 相同，详情请见 [(global)](https://docs.openwebgal.com/script-reference/commands/global.html#when)。\n\n> [!WARNING]\n> `()` 和 `[]` 必须写在 `->` 左侧。若选项文本中需要显示冒号、分号或竖线等特殊符号，请使用转义写法，详情请见[特殊符号转义](https://docs.openwebgal.com/webgal-script/base.html#特殊符号转义)。\n\n## 参数\n\n### defaultChoose\n- 数字\n\n在编辑器实时预览中快进经过此选项时，自动选择第几个选项（从 1 开始），让预览可以继续推进到后面的语句。正常游玩时此参数不生效。\n\n如果指定的选项不存在，或因条件展示、条件启用而无法选择，则不会自动选择。\n\n``` webgal\nchoose:叫住她:Chapter-2.txt|回家:Chapter-3.txt -defaultChoose=2;\n```"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/choose.html#语句内容",
@@ -351,11 +499,15 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
         "document": "### continue\n- 布尔值\n\n在这一句的演出结束后，自动执行下一句，即使玩家未开启自动播放。\n\n``` webgal\nchangeBg:bg.png -next;\nchangeFigure:1/open_eyes.png -transform={\"position\":{\"x\":-500}} -id=aaa -next;\nchangeFigure:2/open_eyes.png -transform={\"position\":{\"x\":500}} -id=bbb;\n;\nlabel:loop;\n;\nsetTransform:{\"position\":{\"x\":500}} -target=aaa -continue;\nsetTransform:{\"position\":{\"x\":-500}} -target=bbb -continue;\nsetTransform:{\"position\":{\"x\":-500}} -target=aaa -continue;\nsetTransform:{\"position\":{\"x\":500}} -target=bbb -continue;\n;\njumpLabel:loop;\n```\n\n部分命令自带 `continue` 参数，如\n- wait\n- intro (`hold` 与 `userForward` 均为 `false` 时)\n- playVideo"
+      },
+      "defaultChoose": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/choose.html#defaultChoose",
+        "document": "### defaultChoose\n- 数字\n\n在编辑器实时预览中快进经过此选项时，自动选择第几个选项（从 1 开始），让预览可以继续推进到后面的语句。正常游玩时此参数不生效。\n\n如果指定的选项不存在，或因条件展示、条件启用而无法选择，则不会自动选择。\n\n``` webgal\nchoose:叫住她:Chapter-2.txt|回家:Chapter-3.txt -defaultChoose=2;\n```"
       }
     }
   },
@@ -375,7 +527,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -399,7 +551,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -423,7 +575,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -447,7 +599,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -499,7 +651,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -555,7 +707,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -579,7 +731,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -603,7 +755,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -627,7 +779,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -651,7 +803,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -675,7 +827,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -707,7 +859,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -735,7 +887,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -746,7 +898,7 @@
   "say": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/say.html",
-      "document": "# say\n\n对话命令。任何识别不了的命令，都将尝试作为对话命令执行。\n\n## 语句内容\n\n填写一句话，这句话将出现在对话框中。可以使用 `|` 来分割多行文字。\n详情请见[基础](https://docs.openwebgal.com/webgal-script/base.html)与[对话](https://docs.openwebgal.com/webgal-script/dialogue.html)。\n\n``` webgal\n说话人:你好，世界！;\n```\n\n以下情况对话框不会出现:\n- 语句内容与角色名均为空\n- 用 `setTextbox` 命令隐藏了对话框\n- 开启了 __隐藏所有 UI__\n\n## 参数\n\n### notend\n- 布尔值\n\n当值为 `true` 时，显示完所有文字后，立刻执行下一条命令，即使玩家未开启自动播放。\n\n``` webgal\nchangeFigure:1/open_eyes.png -next;\n角色A:这到底是在干什么啊...... -notend;\nchangeFigure:1/closed_eyes.png -next;\n没眼看了！ -concat;\n```\n\n### concat\n- 布尔值\n\n当值为 `true` 时，不会清空对话框内已有的文字，而是在此基础上，让新文字接续在后面。\n\n``` webgal\nchangeFigure:1/open_eyes.png -next;\n角色A:这到底是在干什么啊...... -notend;\nchangeFigure:1/closed_eyes.png -next;\n没眼看了！ -concat;\n```\n\n### speaker\n- 字符串\n\n填写说话者的名称，该名称将出现在对话框的说话者栏中。\n若未填写此参数，则对话框将继续使用上一次的说话者名称。\n\n``` webgal\nsay:你好，世界！ -speaker=角色A;\n; 若没有 speaker 参数，角色名继续使用上一次的值\nsay:世界，你好！;\n```\n\nWebGAL 支持说话者的简化写法。\n若句首到第一个英文冒号之间的字符不是命令，那么将其作为说话者名称。\n若整句没有英文冒号，即找不到说话者名称，则继续使用上一次的说话者名称。\n\n``` webgal\n角色A:你好，世界！;\n; 说话者仍然为角色A\n世界，你好！;\n```\n\n### clear\n- 布尔值\n\n当值为 `true` 时，将清除说话者，此时对话框的说话者栏不会显示，通常可用于旁白。\n\n``` webgal\nsay:这是一句话。 -speaker=角色A;\nsay:这是一个旁白。 -clear;\nsay:这是一句话。 -speaker=角色B;\n```\n\nWebGAL 支持旁白的简化写法。当句首到第一个英文冒号之间没有一个字符，那么将这句话作为旁白。\n\n``` webgal\n角色A:这是一句话。;\n:这是一句旁白。;\n角色B:这是一句话。;\n```\n\n### vocal\n- 字符串\n\n填写声音文件的路径，说话时将播放该声音文件。\n\n``` webgal\n角色A:你好，世界！ -vocal=hello_world.wav;\n```\n\nWebGAL 支持声音文件的简化写法。\n\n``` webgal\n角色A:你好，世界！ -hello_world.wav;\n```\n\n### fontSize\n- 字符串\n\n设置字体大小，可用值有:\n- `small` - 小号字体\n- `medium` - 中号字体\n- `large` - 大号字体\n- `default` - 默认字体大小，即设置里指定的字体大小\n\n当此值被设置后，会传递到之后的对话，直至被再次设置。\n\n``` webgal\n角色A:你好，世界！ -fontSize=small;\n角色A:你好，世界！; 依然是小字体\n角色A:你好，世界！ -fontSize=large;\n角色A:你好，世界！ -fontSize=default;\n```\n\n### left\n- 布尔值\n\n当值为 `true` 时，WebGAL 将尝试驱动左侧立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -left;\n```\n\n### right\n- 布尔值\n\n当值为 `true` 时，WebGAL 将尝试驱动右侧立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -right;\n```\n\n### center\n- 布尔值\n\n当值为 `true` 时，WebGAL 将尝试驱动中间立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -center;\n```\n\n### figureId\n- 字符串\n\n填写立绘的 id，WebGAL 将尝试驱动对应 id 的立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -figureId=aaa;\n```\n\n## 嘴型同步工作流\n\n`vocal`、`left`、`right`、`center`、`figureId` 参数共同构成图片立绘嘴型同步的驱动端。使用前需先通过 `changeFigure` 注册差分图片。\n\n完整工作流请参见[动画效果 - 图片立绘嘴型同步](https://docs.openwebgal.com/webgal-script/animation.html#图片立绘嘴型同步)。"
+      "document": "# say\n\n对话命令。任何识别不了的命令，都将尝试作为对话命令执行。\n\n## 语句内容\n\n填写一句话，这句话将出现在对话框中。可以使用 `|` 来分割多行文字。\n详情请见[基础](https://docs.openwebgal.com/webgal-script/base.html)与[对话](https://docs.openwebgal.com/webgal-script/dialogue.html)。\n\n``` webgal\n说话人:你好，世界！;\n```\n\n以下情况对话框不会出现:\n- 语句内容与角色名均为空\n- 用 `setTextbox` 命令隐藏了对话框\n- 开启了 __隐藏所有 UI__\n\n## 参数\n\n### notend\n- 布尔值\n\n当值为 `true` 时，显示完所有文字后，立刻执行下一条命令，即使玩家未开启自动播放。\n\n``` webgal\nchangeFigure:1/open_eyes.png -next;\n角色A:这到底是在干什么啊...... -notend;\nchangeFigure:1/closed_eyes.png -next;\n没眼看了！ -concat;\n```\n\n### concat\n- 布尔值\n\n当值为 `true` 时，不会清空对话框内已有的文字，而是在此基础上，让新文字接续在后面。\n\n``` webgal\nchangeFigure:1/open_eyes.png -next;\n角色A:这到底是在干什么啊...... -notend;\nchangeFigure:1/closed_eyes.png -next;\n没眼看了！ -concat;\n```\n\n### speaker\n- 字符串\n\n填写说话者的名称，该名称将出现在对话框的说话者栏中。\n若未填写此参数，则对话框将继续使用上一次的说话者名称。\n\n``` webgal\nsay:你好，世界！ -speaker=角色A;\n; 若没有 speaker 参数，角色名继续使用上一次的值\nsay:世界，你好！;\n```\n\nWebGAL 支持说话者的简化写法。\n若句首到第一个英文冒号之间的字符不是命令，那么将其作为说话者名称。\n若整句没有英文冒号，即找不到说话者名称，则继续使用上一次的说话者名称。\n\n``` webgal\n角色A:你好，世界！;\n; 说话者仍然为角色A\n世界，你好！;\n```\n\n### clear\n- 布尔值\n\n当值为 `true` 时，将清除说话者，此时对话框的说话者栏不会显示，通常可用于旁白。\n\n``` webgal\nsay:这是一句话。 -speaker=角色A;\nsay:这是一个旁白。 -clear;\nsay:这是一句话。 -speaker=角色B;\n```\n\nWebGAL 支持旁白的简化写法。当句首到第一个英文冒号之间没有一个字符，那么将这句话作为旁白。\n\n``` webgal\n角色A:这是一句话。;\n:这是一句旁白。;\n角色B:这是一句话。;\n```\n\n### vocal\n- 字符串\n\n填写声音文件的路径，说话时将播放该声音文件。\n\n``` webgal\n角色A:你好，世界！ -vocal=hello_world.wav;\n```\n\nWebGAL 支持声音文件的简化写法。\n\n``` webgal\n角色A:你好，世界！ -hello_world.wav;\n```\n\n简化写法可以识别 `.ogg`、`.mp3`、`.wav`、`.opus` 扩展名的声音文件。\n\n### volume\n- 数字\n- 范围：0 到 100\n- 默认值：100\n\n语音音量百分比。\n\n``` webgal\n角色A:你好，世界！ -vocal=hello_world.wav -volume=30;\n```\n\n### fontSize\n- 字符串\n\n设置字体大小，可用值有:\n- `small` - 小号字体\n- `medium` - 中号字体\n- `large` - 大号字体\n- `default` - 默认字体大小，即设置里指定的字体大小\n\n当此值被设置后，会传递到之后的对话，直至被再次设置。\n\n``` webgal\n角色A:你好，世界！ -fontSize=small;\n角色A:你好，世界！; 依然是小字体\n角色A:你好，世界！ -fontSize=large;\n角色A:你好，世界！ -fontSize=default;\n```\n\n### left\n- 布尔值\n\n当值为 `true` 时，WebGAL 将尝试驱动左侧立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -left;\n```\n\n### right\n- 布尔值\n\n当值为 `true` 时，WebGAL 将尝试驱动右侧立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -right;\n```\n\n### center\n- 布尔值\n\n当值为 `true` 时，WebGAL 将尝试驱动中间立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -center;\n```\n\n### left13 / right13 / left14 / right14\n- 布尔值\n\n当值为 `true` 时，WebGAL 将尝试驱动对应位置的立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -left13;\n```\n\n### figureId\n- 字符串\n\n填写立绘的 id，WebGAL 将尝试驱动对应 id 的立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -figureId=aaa;\n```\n\n## 嘴型同步工作流\n\n`vocal`、`left`、`right`、`center`、`figureId` 参数共同构成图片立绘嘴型同步的驱动端。使用前需先通过 `changeFigure` 注册差分图片。\n\n完整工作流请参见[动画效果 - 图片立绘嘴型同步](https://docs.openwebgal.com/webgal-script/animation.html#图片立绘嘴型同步)。"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/say.html#语句内容",
@@ -759,7 +911,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -783,7 +935,11 @@
       },
       "vocal": {
         "link": "https://docs.openwebgal.com/script-reference/commands/say.html#vocal",
-        "document": "### vocal\n- 字符串\n\n填写声音文件的路径，说话时将播放该声音文件。\n\n``` webgal\n角色A:你好，世界！ -vocal=hello_world.wav;\n```\n\nWebGAL 支持声音文件的简化写法。\n\n``` webgal\n角色A:你好，世界！ -hello_world.wav;\n```"
+        "document": "### vocal\n- 字符串\n\n填写声音文件的路径，说话时将播放该声音文件。\n\n``` webgal\n角色A:你好，世界！ -vocal=hello_world.wav;\n```\n\nWebGAL 支持声音文件的简化写法。\n\n``` webgal\n角色A:你好，世界！ -hello_world.wav;\n```\n\n简化写法可以识别 `.ogg`、`.mp3`、`.wav`、`.opus` 扩展名的声音文件。"
+      },
+      "volume": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/say.html#volume",
+        "document": "### volume\n- 数字\n- 范围：0 到 100\n- 默认值：100\n\n语音音量百分比。\n\n``` webgal\n角色A:你好，世界！ -vocal=hello_world.wav -volume=30;\n```"
       },
       "fontSize": {
         "link": "https://docs.openwebgal.com/script-reference/commands/say.html#fontSize",
@@ -801,6 +957,10 @@
         "link": "https://docs.openwebgal.com/script-reference/commands/say.html#center",
         "document": "### center\n- 布尔值\n\n当值为 `true` 时，WebGAL 将尝试驱动中间立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -center;\n```"
       },
+      "left13 / right13 / left14 / right14": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/say.html#left13 / right13 / left14 / right14",
+        "document": "### left13 / right13 / left14 / right14\n- 布尔值\n\n当值为 `true` 时，WebGAL 将尝试驱动对应位置的立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -left13;\n```"
+      },
       "figureId": {
         "link": "https://docs.openwebgal.com/script-reference/commands/say.html#figureId",
         "document": "### figureId\n- 字符串\n\n填写立绘的 id，WebGAL 将尝试驱动对应 id 的立绘张嘴说话。\n\n``` webgal\n角色A:你好，世界！ -figureId=aaa;\n```"
@@ -810,7 +970,7 @@
   "setAnimation": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/setAnimation.html",
-      "document": "# setAnimation\n\n设置动画。\n\n## 语句内容\n\n填写自定义动画名称，驱动指定目标的舞台对象执行多段动画。\n详情请见[自定义动画](https://docs.openwebgal.com/webgal-script/animation.html#自定义动画)和[动画参考](https://docs.openwebgal.com/script-reference/others/animation-reference.html)。\n\n> [!NOTE]\n> 如果您想直接在脚本里设置多段动画，请使用 [setTempAnimation](https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html) 命令。\n> 如果您只想设置单段动画，请使用 [setTransform](https://docs.openwebgal.com/script-reference/commands/setTransform.html) 命令。\n\n``` webgal\nsetAnimation:shake -target=aaa;\n```\n\n## 参数\n\n### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- 自由立绘的 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetAnimation:shake -target=aaa;\n```\n\n### writeDefault\n- 布尔值\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetAnimation:shake -target=aaa -writeDefault;\n```\n\n### keep\n- 布尔值\n\n将该动画转换为跨语句动画。在执行接下来的语句的同时，保持播放当前动画，直至动画结束，或被下一个同目标的 `setTransform` `setAnimation` `setTempAnimation` 打断。\n通常需要配合 `next` 参数一起使用。\n\n``` webgal\n; 假设这是一个特别长的动画\nsetAnimation:shake -target=aaa -keep -next;\n角色A: 第一句话;\n角色A: 第二句话;\n角色A: 第三句话;\n; 这会打断 aaa 的跨语句动画，并播放新动画\nsetAnimation:rotate -target=aaa -keep -next;\n```"
+      "document": "# setAnimation\n\n设置动画。\n\n## 语句内容\n\n填写自定义动画名称，驱动指定目标的舞台对象执行多段动画。\n详情请见[自定义动画](https://docs.openwebgal.com/webgal-script/animation.html#自定义动画)和[动画参考](https://docs.openwebgal.com/script-reference/others/animation-reference.html)。\n\n> [!NOTE]\n> 如果您想直接在脚本里设置多段动画，请使用 [setTempAnimation](https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html) 命令。\n> 如果您只想设置单段动画，请使用 [setTransform](https://docs.openwebgal.com/script-reference/commands/setTransform.html) 命令。\n\n``` webgal\nsetAnimation:shake -target=aaa;\n```\n\n## 参数\n\n### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14`：对应位置的立绘\n- 自由立绘或组合立绘的自定义 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetAnimation:shake -target=aaa;\n```\n\n### transformFrom\n- 字符串\n- 可选值：`current`、`default`\n- 默认值：`current`\n\n指定动画的变换起点，即动画中未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性如何处理。\n- `current`：以对象当前的变换为起点。动画只修改其中写出的属性，未写出的属性保持当前值，也不会覆盖同一对象上其他并行动画正在修改的属性。\n- `default`：以默认变换为起点，未写出的属性会重置为默认值。\n\n填写此参数后，旧参数 `writeDefault` 将被忽略。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetAnimation:shake -target=aaa -transformFrom=default;\n```\n\n### writeDefault\n- 布尔值\n\n> [!WARNING]\n> 此参数已不推荐使用，请改用 `transformFrom`：`-writeDefault` 等同于 `-transformFrom=default`。填写了 `transformFrom` 时，此参数会被忽略。\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetAnimation:shake -target=aaa -writeDefault;\n```\n\n### keep\n- 布尔值\n\n将该动画转换为跨语句动画。在执行接下来的语句的同时，保持播放当前动画，直至动画结束，或被下一个同目标的 `setTransform` `setAnimation` `setTempAnimation` 打断。\n通常需要配合 `next` 参数一起使用。\n\n``` webgal\n; 假设这是一个特别长的动画\nsetAnimation:shake -target=aaa -keep -next;\n角色A: 第一句话;\n角色A: 第二句话;\n角色A: 第三句话;\n; 这会打断 aaa 的跨语句动画，并播放新动画\nsetAnimation:rotate -target=aaa -keep -next;\n```\n\n### parallel\n- 布尔值\n\n与同一目标上正在播放的其他动画并行播放。\n\n默认情况下，对同一目标执行新的 `setTransform` `setAnimation` `setTempAnimation` 时，会打断该目标上正在播放的动画。加上 `-parallel` 后，新动画不会打断已有的动画，两者同时播放。之后不带 `-parallel` 的动画仍会打断所有正在播放的动画，包括并行动画。\n\n并行的动画应当修改不同的属性。如果多个并行动画修改了同一属性，最终效果无法预期。使用 `-parallel` 时，动画只会修改其中写出的属性。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 抖动和亮度变化同时进行\nsetAnimation:shake -target=aaa -next;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=1000 -parallel;\n```"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/setAnimation.html#语句内容",
@@ -823,7 +983,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -831,22 +991,30 @@
       },
       "target": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setAnimation.html#target",
-        "document": "### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- 自由立绘的 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetAnimation:shake -target=aaa;\n```"
+        "document": "### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14`：对应位置的立绘\n- 自由立绘或组合立绘的自定义 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetAnimation:shake -target=aaa;\n```"
+      },
+      "transformFrom": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/setAnimation.html#transformFrom",
+        "document": "### transformFrom\n- 字符串\n- 可选值：`current`、`default`\n- 默认值：`current`\n\n指定动画的变换起点，即动画中未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性如何处理。\n- `current`：以对象当前的变换为起点。动画只修改其中写出的属性，未写出的属性保持当前值，也不会覆盖同一对象上其他并行动画正在修改的属性。\n- `default`：以默认变换为起点，未写出的属性会重置为默认值。\n\n填写此参数后，旧参数 `writeDefault` 将被忽略。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetAnimation:shake -target=aaa -transformFrom=default;\n```"
       },
       "writeDefault": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setAnimation.html#writeDefault",
-        "document": "### writeDefault\n- 布尔值\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetAnimation:shake -target=aaa -writeDefault;\n```"
+        "document": "### writeDefault\n- 布尔值\n\n> [!WARNING]\n> 此参数已不推荐使用，请改用 `transformFrom`：`-writeDefault` 等同于 `-transformFrom=default`。填写了 `transformFrom` 时，此参数会被忽略。\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetAnimation:shake -target=aaa -writeDefault;\n```"
       },
       "keep": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setAnimation.html#keep",
         "document": "### keep\n- 布尔值\n\n将该动画转换为跨语句动画。在执行接下来的语句的同时，保持播放当前动画，直至动画结束，或被下一个同目标的 `setTransform` `setAnimation` `setTempAnimation` 打断。\n通常需要配合 `next` 参数一起使用。\n\n``` webgal\n; 假设这是一个特别长的动画\nsetAnimation:shake -target=aaa -keep -next;\n角色A: 第一句话;\n角色A: 第二句话;\n角色A: 第三句话;\n; 这会打断 aaa 的跨语句动画，并播放新动画\nsetAnimation:rotate -target=aaa -keep -next;\n```"
+      },
+      "parallel": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/setAnimation.html#parallel",
+        "document": "### parallel\n- 布尔值\n\n与同一目标上正在播放的其他动画并行播放。\n\n默认情况下，对同一目标执行新的 `setTransform` `setAnimation` `setTempAnimation` 时，会打断该目标上正在播放的动画。加上 `-parallel` 后，新动画不会打断已有的动画，两者同时播放。之后不带 `-parallel` 的动画仍会打断所有正在播放的动画，包括并行动画。\n\n并行的动画应当修改不同的属性。如果多个并行动画修改了同一属性，最终效果无法预期。使用 `-parallel` 时，动画只会修改其中写出的属性。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 抖动和亮度变化同时进行\nsetAnimation:shake -target=aaa -next;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=1000 -parallel;\n```"
       }
     }
   },
   "setComplexAnimation": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/setComplexAnimation.html",
-      "document": "# setComplexAnimation\n\n设置复杂动画。\n\n## 语句内容\n\n填写复杂动画的名称。\n\n目前 WebGAL 提供的复杂动画有：\n- `universalSoftIn`：通用透明度淡入\n- `universalSoftOff`：通用透明度淡出\n\n``` webgal\nsetComplexAnimation:universalSoftIn -target=aaa -duration=1000;\n```\n\n## 参数\n\n### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- 自由立绘的 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nsetComplexAnimation:universalSoftIn -target=fig-center -duration=1000;\n```\n\n### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n作用于复杂动画的持续时间。\n``` webgal\nsetComplexAnimation:universalSoftIn -target=fig-center -duration=1000;\n```"
+      "document": "# setComplexAnimation\n\n设置复杂动画。\n\n## 语句内容\n\n填写复杂动画的名称。\n\n目前 WebGAL 提供的复杂动画有：\n- `universalSoftIn`：通用透明度淡入\n- `universalSoftOff`：通用透明度淡出\n\n``` webgal\nsetComplexAnimation:universalSoftIn -target=aaa -duration=1000;\n```\n\n## 参数\n\n### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14`：对应位置的立绘\n- 自由立绘或组合立绘的自定义 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nsetComplexAnimation:universalSoftIn -target=fig-center -duration=1000;\n```\n\n### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n作用于复杂动画的持续时间。\n``` webgal\nsetComplexAnimation:universalSoftIn -target=fig-center -duration=1000;\n```"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/setComplexAnimation.html#语句内容",
@@ -859,7 +1027,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -867,7 +1035,7 @@
       },
       "target": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setComplexAnimation.html#target",
-        "document": "### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- 自由立绘的 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nsetComplexAnimation:universalSoftIn -target=fig-center -duration=1000;\n```"
+        "document": "### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14`：对应位置的立绘\n- 自由立绘或组合立绘的自定义 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nsetComplexAnimation:universalSoftIn -target=fig-center -duration=1000;\n```"
       },
       "duration": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setComplexAnimation.html#duration",
@@ -878,11 +1046,11 @@
   "setTempAnimation": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html",
-      "document": "# setTempAnimation\n\n设置临时动画。\n\n## 语句内容\n\n与 `setAnimation` 读取动画文件不同，`setTempAnimation` 允许用户直接在代码里定义多段动画，详见[动画参考](https://docs.openwebgal.com/script-reference/others/animation-reference.html)。\n语句内容格式为动画文件的单行形式，即 `[{},{},{}]` 。\n\n> [!NOTE]\n> 如果您想复用动画，请使用 [setAnimation](https://docs.openwebgal.com/script-reference/commands/setAnimation.html) 命令。\n> 如果您只想设置单段动画，请使用 [setTransform](https://docs.openwebgal.com/script-reference/commands/setTransform.html) 命令。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 闪光弹动画\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa;\n```\n\n## 参数\n\n### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- 自由立绘的 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa;\n```\n\n### writeDefault\n- 布尔值\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa -writeDefault;\n```\n\n### keep\n- 布尔值\n\n将该动画转换为跨语句动画。在执行接下来的语句的同时，保持播放当前动画，直至动画结束，或被下一个同目标的 `setTransform` `setAnimation` `setTempAnimation` 打断。\n通常需要配合 `next` 参数一起使用。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"scale\":{\"x\":2,\"y\":2},\"duration\":10000}] -target=aaa -keep -next;\n角色A: 第一句话;\n角色A: 第二句话;\n角色A: 第三句话;\n; 这会打断 aaa 的跨语句动画，并播放新动画\nsetTempAnimation:[{\"duration\":0},{\"scale\":{\"x\":1,\"y\":1},\"duration\":10000}] -target=aaa -keep -next;\n```"
+      "document": "# setTempAnimation\n\n设置临时动画。\n\n## 语句内容\n\n与 `setAnimation` 读取动画文件不同，`setTempAnimation` 允许用户直接在代码里定义多段动画，详见[动画参考](https://docs.openwebgal.com/script-reference/others/animation-reference.html)。\n语句内容格式为动画文件的单行形式，即 `[{},{},{}]` 。也可以使用[新版动画格式](https://docs.openwebgal.com/script-reference/others/animation-reference.html#新版动画格式-animation-v2)的单行形式，即 `{\"keyframes\":[{},{}]}`。\n\n> [!NOTE]\n> 如果您想复用动画，请使用 [setAnimation](https://docs.openwebgal.com/script-reference/commands/setAnimation.html) 命令。\n> 如果您只想设置单段动画，请使用 [setTransform](https://docs.openwebgal.com/script-reference/commands/setTransform.html) 命令。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 闪光弹动画\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa;\n```\n\n## 参数\n\n### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14`：对应位置的立绘\n- 自由立绘或组合立绘的自定义 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa;\n```\n\n### transformFrom\n- 字符串\n- 可选值：`current`、`default`\n- 默认值：`current`\n\n指定动画的变换起点，即动画中未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性如何处理。\n- `current`：以对象当前的变换为起点。动画只修改其中写出的属性，未写出的属性保持当前值，也不会覆盖同一对象上其他并行动画正在修改的属性。\n- `default`：以默认变换为起点，未写出的属性会重置为默认值。\n\n填写此参数后，旧参数 `writeDefault` 将被忽略。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa -transformFrom=default;\n```\n\n### writeDefault\n- 布尔值\n\n> [!WARNING]\n> 此参数已不推荐使用，请改用 `transformFrom`：`-writeDefault` 等同于 `-transformFrom=default`。填写了 `transformFrom` 时，此参数会被忽略。\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa -writeDefault;\n```\n\n### keep\n- 布尔值\n\n将该动画转换为跨语句动画。在执行接下来的语句的同时，保持播放当前动画，直至动画结束，或被下一个同目标的 `setTransform` `setAnimation` `setTempAnimation` 打断。\n通常需要配合 `next` 参数一起使用。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"scale\":{\"x\":2,\"y\":2},\"duration\":10000}] -target=aaa -keep -next;\n角色A: 第一句话;\n角色A: 第二句话;\n角色A: 第三句话;\n; 这会打断 aaa 的跨语句动画，并播放新动画\nsetTempAnimation:[{\"duration\":0},{\"scale\":{\"x\":1,\"y\":1},\"duration\":10000}] -target=aaa -keep -next;\n```\n\n### parallel\n- 布尔值\n\n与同一目标上正在播放的其他动画并行播放。\n\n默认情况下，对同一目标执行新的 `setTransform` `setAnimation` `setTempAnimation` 时，会打断该目标上正在播放的动画。加上 `-parallel` 后，新动画不会打断已有的动画，两者同时播放。之后不带 `-parallel` 的动画仍会打断所有正在播放的动画，包括并行动画。\n\n并行的动画应当修改不同的属性。如果多个并行动画修改了同一属性，最终效果无法预期。使用 `-parallel` 时，动画只会修改其中写出的属性。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 平移和亮度变化同时进行\nsetTransform:{\"position\":{\"x\":-500}} -target=aaa -duration=1000 -next;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":0.5,\"duration\":1000}] -target=aaa -parallel;\n```\n\n### relative\n- 布尔值\n\n是否为相对动画，见[相对动画](https://docs.openwebgal.com/script-reference/others/animation-reference.html#相对动画)。\n\n使用关键帧数组写法时，加上 `-relative` 或 `-inherit` 后，动画按新版格式的规则执行，关键帧仍然使用 `duration`。语句内容是新版格式的对象时，此参数会覆盖对象中的 `relative`。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 在当前位置的基础上向右移动 200\nsetTempAnimation:[{\"duration\":0},{\"position\":{\"x\":200},\"duration\":500}] -target=aaa -relative;\n```\n\n### inherit\n- 布尔值\n\n是否启用帧继承，见[帧继承](https://docs.openwebgal.com/script-reference/others/animation-reference.html#帧继承)。与 `-relative` 一样，加上此参数后，关键帧数组按新版格式的规则执行。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"position\":{\"x\":200},\"duration\":500},{\"alpha\":0.5,\"duration\":500}] -target=aaa -relative -inherit;\n```"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html#语句内容",
-      "document": "与 `setAnimation` 读取动画文件不同，`setTempAnimation` 允许用户直接在代码里定义多段动画，详见[动画参考](https://docs.openwebgal.com/script-reference/others/animation-reference.html)。\n语句内容格式为动画文件的单行形式，即 `[{},{},{}]` 。\n\n> [!NOTE]\n> 如果您想复用动画，请使用 [setAnimation](https://docs.openwebgal.com/script-reference/commands/setAnimation.html) 命令。\n> 如果您只想设置单段动画，请使用 [setTransform](https://docs.openwebgal.com/script-reference/commands/setTransform.html) 命令。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 闪光弹动画\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa;\n```"
+      "document": "与 `setAnimation` 读取动画文件不同，`setTempAnimation` 允许用户直接在代码里定义多段动画，详见[动画参考](https://docs.openwebgal.com/script-reference/others/animation-reference.html)。\n语句内容格式为动画文件的单行形式，即 `[{},{},{}]` 。也可以使用[新版动画格式](https://docs.openwebgal.com/script-reference/others/animation-reference.html#新版动画格式-animation-v2)的单行形式，即 `{\"keyframes\":[{},{}]}`。\n\n> [!NOTE]\n> 如果您想复用动画，请使用 [setAnimation](https://docs.openwebgal.com/script-reference/commands/setAnimation.html) 命令。\n> 如果您只想设置单段动画，请使用 [setTransform](https://docs.openwebgal.com/script-reference/commands/setTransform.html) 命令。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 闪光弹动画\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa;\n```"
     },
     "arguments": {
       "next": {
@@ -891,7 +1059,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -899,15 +1067,31 @@
       },
       "target": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html#target",
-        "document": "### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- 自由立绘的 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa;\n```"
+        "document": "### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14`：对应位置的立绘\n- 自由立绘或组合立绘的自定义 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa;\n```"
+      },
+      "transformFrom": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html#transformFrom",
+        "document": "### transformFrom\n- 字符串\n- 可选值：`current`、`default`\n- 默认值：`current`\n\n指定动画的变换起点，即动画中未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性如何处理。\n- `current`：以对象当前的变换为起点。动画只修改其中写出的属性，未写出的属性保持当前值，也不会覆盖同一对象上其他并行动画正在修改的属性。\n- `default`：以默认变换为起点，未写出的属性会重置为默认值。\n\n填写此参数后，旧参数 `writeDefault` 将被忽略。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa -transformFrom=default;\n```"
       },
       "writeDefault": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html#writeDefault",
-        "document": "### writeDefault\n- 布尔值\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa -writeDefault;\n```"
+        "document": "### writeDefault\n- 布尔值\n\n> [!WARNING]\n> 此参数已不推荐使用，请改用 `transformFrom`：`-writeDefault` 等同于 `-transformFrom=default`。填写了 `transformFrom` 时，此参数会被忽略。\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":200},{\"brightness\":2,\"contrast\":0,\"duration\":200,\"ease\":\"circIn\"},{\"brightness\":1,\"contrast\":1,\"duration\":2500}] -target=aaa -writeDefault;\n```"
       },
       "keep": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html#keep",
         "document": "### keep\n- 布尔值\n\n将该动画转换为跨语句动画。在执行接下来的语句的同时，保持播放当前动画，直至动画结束，或被下一个同目标的 `setTransform` `setAnimation` `setTempAnimation` 打断。\n通常需要配合 `next` 参数一起使用。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"scale\":{\"x\":2,\"y\":2},\"duration\":10000}] -target=aaa -keep -next;\n角色A: 第一句话;\n角色A: 第二句话;\n角色A: 第三句话;\n; 这会打断 aaa 的跨语句动画，并播放新动画\nsetTempAnimation:[{\"duration\":0},{\"scale\":{\"x\":1,\"y\":1},\"duration\":10000}] -target=aaa -keep -next;\n```"
+      },
+      "parallel": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html#parallel",
+        "document": "### parallel\n- 布尔值\n\n与同一目标上正在播放的其他动画并行播放。\n\n默认情况下，对同一目标执行新的 `setTransform` `setAnimation` `setTempAnimation` 时，会打断该目标上正在播放的动画。加上 `-parallel` 后，新动画不会打断已有的动画，两者同时播放。之后不带 `-parallel` 的动画仍会打断所有正在播放的动画，包括并行动画。\n\n并行的动画应当修改不同的属性。如果多个并行动画修改了同一属性，最终效果无法预期。使用 `-parallel` 时，动画只会修改其中写出的属性。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 平移和亮度变化同时进行\nsetTransform:{\"position\":{\"x\":-500}} -target=aaa -duration=1000 -next;\nsetTempAnimation:[{\"duration\":0},{\"brightness\":0.5,\"duration\":1000}] -target=aaa -parallel;\n```"
+      },
+      "relative": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html#relative",
+        "document": "### relative\n- 布尔值\n\n是否为相对动画，见[相对动画](https://docs.openwebgal.com/script-reference/others/animation-reference.html#相对动画)。\n\n使用关键帧数组写法时，加上 `-relative` 或 `-inherit` 后，动画按新版格式的规则执行，关键帧仍然使用 `duration`。语句内容是新版格式的对象时，此参数会覆盖对象中的 `relative`。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 在当前位置的基础上向右移动 200\nsetTempAnimation:[{\"duration\":0},{\"position\":{\"x\":200},\"duration\":500}] -target=aaa -relative;\n```"
+      },
+      "inherit": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html#inherit",
+        "document": "### inherit\n- 布尔值\n\n是否启用帧继承，见[帧继承](https://docs.openwebgal.com/script-reference/others/animation-reference.html#帧继承)。与 `-relative` 一样，加上此参数后，关键帧数组按新版格式的规则执行。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTempAnimation:[{\"duration\":0},{\"position\":{\"x\":200},\"duration\":500},{\"alpha\":0.5,\"duration\":500}] -target=aaa -relative -inherit;\n```"
       }
     }
   },
@@ -927,7 +1111,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -938,7 +1122,7 @@
   "setTransform": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/setTransform.html",
-      "document": "# setTransform\n\n设置变换与效果。\n\n## 语句内容\n\n填写[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)的单行 JSON 字符串。\n\n> [!NOTE]\n> 此命令只生成一段动画，如果您需要设置多段动画，请使用 [setAnimation](https://docs.openwebgal.com/script-reference/commands/setAnimation.html) 或 [setTempAnimation](https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html) 命令。\n\n``` webgal\nchangeFigure:character_a/normal.png -id=aaa;\n; 向左移动\nsetTransform:{\"position\":{\"x\":-500},\"saturation\":0.8} -target=aaa -duration=500;\n; 降低亮度\nsetTransform:{\"brightness\":0.5,\"contrast\":1.2} -target=aaa -duration=500;\n```\n\n## 参数\n\n### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- 自由立绘的 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500;\n```\n\n### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500;\n```\n\n### ease\n- 字符串\n\n填写缓动类型，控制动画的缓动效果，默认值为 `easeInOut`，可选值包括\n- `linear`：线性\n- `easeIn`：缓入\n- `easeOut`：缓出\n- `easeInOut`：缓入缓出\n- `circIn`：圆形缓入\n- `circOut`：圆形缓出\n- `circInOut`：圆形缓入缓出\n- `backIn`：起点回弹\n- `backOut`：终点回弹\n- `backInOut`：起止回弹\n- `bounceIn`：起点弹跳\n- `bounceOut`：终点弹跳\n- `bounceInOut`：起止弹跳\n- `anticipate`：预先反向\n\n任何其他字符串都会回退到默认值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500 -ease=linear;\n```\n\n### writeDefault\n- 布尔值\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500 -writeDefault;\n```\n\n### keep\n- 布尔值\n\n将该动画转换为跨语句动画。在执行接下来的语句的同时，保持播放当前动画，直至动画结束，或被下一个同目标的 `setTransform` `setAnimation` `setTempAnimation` 打断。\n通常需要配合 `next` 参数一起使用。\n\n``` webgal\n; 假设这是一个特别长的动画\nsetTransform:{\"scale\":{\"x\":2,\"y\":2}} -target=aaa -duration=10000 -keep -next;\n角色A: 第一句话;\n角色A: 第二句话;\n角色A: 第三句话;\n; 这会打断 aaa 的跨语句动画，并播放新动画\nsetTransform:{\"scale\":{\"x\":1,\"y\":1}} -target=aaa -duration=10000 -keep -next;\n```"
+      "document": "# setTransform\n\n设置变换与效果。\n\n## 语句内容\n\n填写[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)的单行 JSON 字符串。\n\n> [!NOTE]\n> 此命令只生成一段动画，如果您需要设置多段动画，请使用 [setAnimation](https://docs.openwebgal.com/script-reference/commands/setAnimation.html) 或 [setTempAnimation](https://docs.openwebgal.com/script-reference/commands/setTempAnimation.html) 命令。\n\n``` webgal\nchangeFigure:character_a/normal.png -id=aaa;\n; 向左移动\nsetTransform:{\"position\":{\"x\":-500},\"saturation\":0.8} -target=aaa -duration=500;\n; 降低亮度\nsetTransform:{\"brightness\":0.5,\"contrast\":1.2} -target=aaa -duration=500;\n```\n\n## 参数\n\n### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14`：对应位置的立绘\n- 自由立绘或组合立绘的自定义 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500;\n```\n\n### duration\n- 数字\n- 范围：0 到正无穷\n- 单位：毫秒\n\n动画的持续时间。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500;\n```\n\n### ease\n- 字符串\n\n填写缓动类型，控制动画的缓动效果，默认值为 `easeInOut`，可选值包括\n- `linear`：线性\n- `easeIn`：缓入\n- `easeOut`：缓出\n- `easeInOut`：缓入缓出\n- `circIn`：圆形缓入\n- `circOut`：圆形缓出\n- `circInOut`：圆形缓入缓出\n- `backIn`：起点回弹\n- `backOut`：终点回弹\n- `backInOut`：起止回弹\n- `bounceIn`：起点弹跳\n- `bounceOut`：终点弹跳\n- `bounceInOut`：起止弹跳\n- `anticipate`：预先反向\n\n任何其他字符串都会回退到默认值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500 -ease=linear;\n```\n\n### transformFrom\n- 字符串\n- 可选值：`current`、`default`\n- 默认值：`current`\n\n指定动画的变换起点，即动画中未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性如何处理。\n- `current`：以对象当前的变换为起点。动画只修改其中写出的属性，未写出的属性保持当前值，也不会覆盖同一对象上其他并行动画正在修改的属性。\n- `default`：以默认变换为起点，未写出的属性会重置为默认值。\n\n填写此参数后，旧参数 `writeDefault` 将被忽略。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500 -transformFrom=default;\n```\n\n### writeDefault\n- 布尔值\n\n> [!WARNING]\n> 此参数已不推荐使用，请改用 `transformFrom`：`-writeDefault` 等同于 `-transformFrom=default`。填写了 `transformFrom` 时，此参数会被忽略。\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500 -writeDefault;\n```\n\n### keep\n- 布尔值\n\n将该动画转换为跨语句动画。在执行接下来的语句的同时，保持播放当前动画，直至动画结束，或被下一个同目标的 `setTransform` `setAnimation` `setTempAnimation` 打断。\n通常需要配合 `next` 参数一起使用。\n\n``` webgal\n; 假设这是一个特别长的动画\nsetTransform:{\"scale\":{\"x\":2,\"y\":2}} -target=aaa -duration=10000 -keep -next;\n角色A: 第一句话;\n角色A: 第二句话;\n角色A: 第三句话;\n; 这会打断 aaa 的跨语句动画，并播放新动画\nsetTransform:{\"scale\":{\"x\":1,\"y\":1}} -target=aaa -duration=10000 -keep -next;\n```\n\n### parallel\n- 布尔值\n\n与同一目标上正在播放的其他动画并行播放。\n\n默认情况下，对同一目标执行新的 `setTransform` `setAnimation` `setTempAnimation` 时，会打断该目标上正在播放的动画。加上 `-parallel` 后，新动画不会打断已有的动画，两者同时播放。之后不带 `-parallel` 的动画仍会打断所有正在播放的动画，包括并行动画。\n\n并行的动画应当修改不同的属性。如果多个并行动画修改了同一属性，最终效果无法预期。使用 `-parallel` 时，动画只会修改其中写出的属性。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 平移和亮度变化同时进行\nsetTransform:{\"position\":{\"x\":-500}} -target=aaa -duration=1000 -next;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=1000 -parallel;\n```"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/setTransform.html#语句内容",
@@ -951,7 +1135,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -959,7 +1143,7 @@
       },
       "target": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setTransform.html#target",
-        "document": "### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- 自由立绘的 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500;\n```"
+        "document": "### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14`：对应位置的立绘\n- 自由立绘或组合立绘的自定义 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500;\n```"
       },
       "duration": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setTransform.html#duration",
@@ -969,20 +1153,28 @@
         "link": "https://docs.openwebgal.com/script-reference/commands/setTransform.html#ease",
         "document": "### ease\n- 字符串\n\n填写缓动类型，控制动画的缓动效果，默认值为 `easeInOut`，可选值包括\n- `linear`：线性\n- `easeIn`：缓入\n- `easeOut`：缓出\n- `easeInOut`：缓入缓出\n- `circIn`：圆形缓入\n- `circOut`：圆形缓出\n- `circInOut`：圆形缓入缓出\n- `backIn`：起点回弹\n- `backOut`：终点回弹\n- `backInOut`：起止回弹\n- `bounceIn`：起点弹跳\n- `bounceOut`：终点弹跳\n- `bounceInOut`：起止弹跳\n- `anticipate`：预先反向\n\n任何其他字符串都会回退到默认值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500 -ease=linear;\n```"
       },
+      "transformFrom": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/setTransform.html#transformFrom",
+        "document": "### transformFrom\n- 字符串\n- 可选值：`current`、`default`\n- 默认值：`current`\n\n指定动画的变换起点，即动画中未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性如何处理。\n- `current`：以对象当前的变换为起点。动画只修改其中写出的属性，未写出的属性保持当前值，也不会覆盖同一对象上其他并行动画正在修改的属性。\n- `default`：以默认变换为起点，未写出的属性会重置为默认值。\n\n填写此参数后，旧参数 `writeDefault` 将被忽略。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500 -transformFrom=default;\n```"
+      },
       "writeDefault": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setTransform.html#writeDefault",
-        "document": "### writeDefault\n- 布尔值\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500 -writeDefault;\n```"
+        "document": "### writeDefault\n- 布尔值\n\n> [!WARNING]\n> 此参数已不推荐使用，请改用 `transformFrom`：`-writeDefault` 等同于 `-transformFrom=default`。填写了 `transformFrom` 时，此参数会被忽略。\n\n当值为 `true` 时，未被赋值的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)属性都会写入默认值。\n当值为 `false` 时，未被赋值的属性会继承现有的值。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=500 -writeDefault;\n```"
       },
       "keep": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setTransform.html#keep",
         "document": "### keep\n- 布尔值\n\n将该动画转换为跨语句动画。在执行接下来的语句的同时，保持播放当前动画，直至动画结束，或被下一个同目标的 `setTransform` `setAnimation` `setTempAnimation` 打断。\n通常需要配合 `next` 参数一起使用。\n\n``` webgal\n; 假设这是一个特别长的动画\nsetTransform:{\"scale\":{\"x\":2,\"y\":2}} -target=aaa -duration=10000 -keep -next;\n角色A: 第一句话;\n角色A: 第二句话;\n角色A: 第三句话;\n; 这会打断 aaa 的跨语句动画，并播放新动画\nsetTransform:{\"scale\":{\"x\":1,\"y\":1}} -target=aaa -duration=10000 -keep -next;\n```"
+      },
+      "parallel": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/setTransform.html#parallel",
+        "document": "### parallel\n- 布尔值\n\n与同一目标上正在播放的其他动画并行播放。\n\n默认情况下，对同一目标执行新的 `setTransform` `setAnimation` `setTempAnimation` 时，会打断该目标上正在播放的动画。加上 `-parallel` 后，新动画不会打断已有的动画，两者同时播放。之后不带 `-parallel` 的动画仍会打断所有正在播放的动画，包括并行动画。\n\n并行的动画应当修改不同的属性。如果多个并行动画修改了同一属性，最终效果无法预期。使用 `-parallel` 时，动画只会修改其中写出的属性。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa;\n; 平移和亮度变化同时进行\nsetTransform:{\"position\":{\"x\":-500}} -target=aaa -duration=1000 -next;\nsetTransform:{\"brightness\":0.5} -target=aaa -duration=1000 -parallel;\n```"
       }
     }
   },
   "setTransition": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/setTransition.html",
-      "document": "# setTransition\n\n设置舞台对象的入场或出场动画。\n\n## 语句内容\n\n不需要填写任何语句内容。\n详情请见[设置进出场效果](https://docs.openwebgal.com/webgal-script/animation.html#设置进出场效果)。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\nsetTransition: -target=aaa -enter=enter-from-left;\n角色A: 你好！\nsetTransition: -target=aaa -exit=exit-to-right;\nchangeFigure:none -id=aaa -next;\n角色A: 再见！\n```\n\n## 参数\n\n### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- 自由立绘的 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\nsetTransition: -target=aaa -enter=enter-from-left;\n角色A: 你好！\n```\n\n### enter\n- 字符串\n\n填写动画名称，对象出场时将播放该动画，顶替默认的透明度淡入的入场动画。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\nsetTransition: -target=aaa -enter=enter-from-left;\n角色A: 你好！\n```\n\n### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\n角色A: 你好！\nsetTransition: -target=aaa -exit=exit-to-right;\nchangeFigure:none -id=aaa -next;\n角色A: 再见！\n```"
+      "document": "# setTransition\n\n设置舞台对象的入场或出场动画。\n\n## 语句内容\n\n不需要填写任何语句内容。\n详情请见[设置进出场效果](https://docs.openwebgal.com/webgal-script/animation.html#设置进出场效果)。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\nsetTransition: -target=aaa -enter=enter-from-left;\n角色A: 你好！\nsetTransition: -target=aaa -exit=exit-to-right;\nchangeFigure:none -id=aaa -next;\n角色A: 再见！\n```\n\n## 参数\n\n### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14`：对应位置的立绘\n- 自由立绘或组合立绘的自定义 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\nsetTransition: -target=aaa -enter=enter-from-left;\n角色A: 你好！\n```\n\n### enter\n- 字符串\n\n填写动画名称，对象出场时将播放该动画，顶替默认的透明度淡入的入场动画。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\nsetTransition: -target=aaa -enter=enter-from-left;\n角色A: 你好！\n```\n\n### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\n角色A: 你好！\nsetTransition: -target=aaa -exit=exit-to-right;\nchangeFigure:none -id=aaa -next;\n角色A: 再见！\n```\n\n### ignoreDefault\n- 布尔值\n\n进场、退场动画（包括 `-transform` 产生的进场动画）只修改其中写出的属性，未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)保持现有的值，不会被重置为默认值。\n\n此参数只对旧格式（关键帧数组）的动画生效。\n\n``` webgal\nsetTransition: -target=aaa -enter=my-enter -exit=my-exit -ignoreDefault;\n```"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/setTransition.html#语句内容",
@@ -995,7 +1187,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -1003,7 +1195,7 @@
       },
       "target": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setTransition.html#target",
-        "document": "### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- 自由立绘的 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\nsetTransition: -target=aaa -enter=enter-from-left;\n角色A: 你好！\n```"
+        "document": "### target\n- 字符串\n\n动画作用目标。\n\n可以填写的目标有:\n- `fig-center`：中间立绘\n- `fig-left`：左侧立绘\n- `fig-right`：右侧立绘\n- `fig-left13`、`fig-right13`、`fig-left14`、`fig-right14`：对应位置的立绘\n- 自由立绘或组合立绘的自定义 id\n- `bg-main`：背景\n- `stage-main`：舞台\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\nsetTransition: -target=aaa -enter=enter-from-left;\n角色A: 你好！\n```"
       },
       "enter": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setTransition.html#enter",
@@ -1012,6 +1204,10 @@
       "exit": {
         "link": "https://docs.openwebgal.com/script-reference/commands/setTransition.html#exit",
         "document": "### exit\n- 字符串\n\n填写动画名称，对象退场时将播放该动画，顶替默认的透明度淡出的退场动画。\n\n``` webgal\nchangeFigure:1/open_eyes.png -id=aaa -next;\n角色A: 你好！\nsetTransition: -target=aaa -exit=exit-to-right;\nchangeFigure:none -id=aaa -next;\n角色A: 再见！\n```"
+      },
+      "ignoreDefault": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/setTransition.html#ignoreDefault",
+        "document": "### ignoreDefault\n- 布尔值\n\n进场、退场动画（包括 `-transform` 产生的进场动画）只修改其中写出的属性，未写出的[变换与效果](https://docs.openwebgal.com/script-reference/others/transform-reference.html)保持现有的值，不会被重置为默认值。\n\n此参数只对旧格式（关键帧数组）的动画生效。\n\n``` webgal\nsetTransition: -target=aaa -enter=my-enter -exit=my-exit -ignoreDefault;\n```"
       }
     }
   },
@@ -1031,7 +1227,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -1063,7 +1259,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -1087,7 +1283,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -1106,7 +1302,7 @@
   "unlockCg": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/unlockCg.html",
-      "document": "# unlockCg\n\n将图片收录进 CG 鉴赏。\n\n## 语句内容\n\n填写图片的路径。\n\n``` webgal\nunlockCg:chapter_03/date.png -name=第一次约会;\n```\n\n## 参数\n\n### name\n- 字符串\n\n填写一个名称，CG 鉴赏将收录该图片，并以该名称进行展示。\n\n同一张图片（严格来说是同路径的图片）只能拥有一个展示名称。如果同一张图片以不同的名称被收录多次，仅保留最后一次收录时填写的名称。\n\n若不填写 `name`，则以图片的路径作为名称。\n\n``` webgal\nunlockCg:chapter_03/date.png -name=第一次约会;\n```\n\n### series\n- 字符串\n\n填写一个名称，CG 鉴赏将收录该图片到指定名称的系列中，如果不填写该参数，或系列名称为空，则会将该图片收录到默认系列中。\n\n```\n默认系列\n  | - CG 名称 1\n  | - CG 名称 2\n系列名称 1\n  | - CG 名称 3\n  | - CG 名称 4\n  | - CG 名称 5\n系列名称 2\n  | - CG 名称 6\n```\n\n同一张图片（严格来说是同路径的图片）只能拥有存在于一个系列。如果同一张图片被收录在多个系列中，该图片只会存在于最后一次收录时填写的系列中。\n\n``` webgal\nunlockCg:chapter_03/date.png -name=第一次约会 -series=角色B;\n```"
+      "document": "# unlockCg\n\n将图片收录进 CG 鉴赏。\n\n## 语句内容\n\n填写图片的路径。\n\n``` webgal\nunlockCg:chapter_03/date.png -name=第一次约会;\n```\n\n## 参数\n\n### name\n- 字符串\n\n填写一个名称，CG 鉴赏将收录该图片，并以该名称进行展示。\n\n同一张图片（严格来说是同路径的图片）只能拥有一个展示名称。如果同一张图片以不同的名称被收录多次，仅保留最后一次收录时填写的名称。\n\n若不填写 `name`，则以图片的路径作为名称。\n\n``` webgal\nunlockCg:chapter_03/date.png -name=第一次约会;\n```\n\n### series\n- 字符串\n\n填写一个名称，CG 鉴赏将收录该图片到指定名称的系列中，如果不填写该参数，或系列名称为空，则会将该图片收录到默认系列中。\n\n```\n默认系列\n  | - CG 名称 1\n  | - CG 名称 2\n系列名称 1\n  | - CG 名称 3\n  | - CG 名称 4\n  | - CG 名称 5\n系列名称 2\n  | - CG 名称 6\n```\n\n同一张图片（严格来说是同路径的图片）只能拥有存在于一个系列。如果同一张图片被收录在多个系列中，该图片只会存在于最后一次收录时填写的系列中。\n\n``` webgal\nunlockCg:chapter_03/date.png -name=第一次约会 -series=角色B;\n```\n\n### order\n- 数字\n- 默认值：0\n\n图片在所属系列中的排列顺序，数字越小越靠前。只在同一系列中有多张图片时生效。\n\n``` webgal\nunlockCg:chapter_03/date.png -name=第一次约会 -series=角色B -order=1;\nunlockCg:chapter_04/date.png -name=第二次约会 -series=角色B -order=2;\n```"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/unlockCg.html#语句内容",
@@ -1119,7 +1315,7 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
@@ -1132,13 +1328,17 @@
       "series": {
         "link": "https://docs.openwebgal.com/script-reference/commands/unlockCg.html#series",
         "document": "### series\n- 字符串\n\n填写一个名称，CG 鉴赏将收录该图片到指定名称的系列中，如果不填写该参数，或系列名称为空，则会将该图片收录到默认系列中。\n\n```\n默认系列\n  | - CG 名称 1\n  | - CG 名称 2\n系列名称 1\n  | - CG 名称 3\n  | - CG 名称 4\n  | - CG 名称 5\n系列名称 2\n  | - CG 名称 6\n```\n\n同一张图片（严格来说是同路径的图片）只能拥有存在于一个系列。如果同一张图片被收录在多个系列中，该图片只会存在于最后一次收录时填写的系列中。\n\n``` webgal\nunlockCg:chapter_03/date.png -name=第一次约会 -series=角色B;\n```"
+      },
+      "order": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/unlockCg.html#order",
+        "document": "### order\n- 数字\n- 默认值：0\n\n图片在所属系列中的排列顺序，数字越小越靠前。只在同一系列中有多张图片时生效。\n\n``` webgal\nunlockCg:chapter_03/date.png -name=第一次约会 -series=角色B -order=1;\nunlockCg:chapter_04/date.png -name=第二次约会 -series=角色B -order=2;\n```"
       }
     }
   },
   "wait": {
     "command": {
       "link": "https://docs.openwebgal.com/script-reference/commands/wait.html",
-      "document": "# wait\n\n等待一段时间。\n\n## 语句内容\n\n填写一个数字，作为等待时间，单位为毫秒。\n有时出于演出效果的需要，可能需要等待一段时间，再执行下一句。\n\n``` webgal\n角色A:让我想想;\n角色A:......;\nwait:5000; 等待 5 秒\n角色A:想不出来，算了。;\n```"
+      "document": "# wait\n\n等待一段时间。\n\n## 语句内容\n\n填写一个数字，作为等待时间，单位为毫秒。\n有时出于演出效果的需要，可能需要等待一段时间，再执行下一句。\n\n``` webgal\n角色A:让我想想;\n角色A:......;\nwait:5000; 等待 5 秒\n角色A:想不出来，算了。;\n```\n\n## 参数\n\n### nobreak\n- 布尔值\n\n禁止玩家通过点击跳过这段等待。默认情况下，点击可以提前结束等待。自动播放时始终会等到时间结束。\n\n``` webgal\nwait:3000 -nobreak; 玩家必须等待 3 秒\n```"
     },
     "content": {
       "link": "https://docs.openwebgal.com/script-reference/commands/wait.html#语句内容",
@@ -1151,11 +1351,15 @@
       },
       "when": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#when",
-        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```"
+        "document": "### when\n- 字符串\n\n书写条件表达式，仅当条件为 `true` 时，执行当前语句。\n\n``` webgal\nlabel:start;\n;\nsetVar:coin=10;\n角色名:我现在有 {coin} 块钱。\n;\nlabel:buy;\n;\njumpLabel:not_enough_coin -when=coin<3;\n;\nsetVar:coin=coin-3;\n角色名:花 3 块钱买汽水，剩下 {coin} 块。;\njumpLabel:buy;\n;\nlabel:not_enough_coin;\n角色名:没钱买 3 块钱的汽水了，只剩下 {coin} 块。;\njumpLabel:start;\n```\n\n条件表达式中可以比较字符串，字符串需要用英文双引号包裹：\n\n``` webgal\nsetVar:route=alice;\njumpLabel:alice_route -when=route==\"alice\";\n```"
       },
       "continue": {
         "link": "https://docs.openwebgal.com/script-reference/commands/global.html#continue",
         "document": "### continue\n- 布尔值\n\n在这一句的演出结束后，自动执行下一句，即使玩家未开启自动播放。\n\n``` webgal\nchangeBg:bg.png -next;\nchangeFigure:1/open_eyes.png -transform={\"position\":{\"x\":-500}} -id=aaa -next;\nchangeFigure:2/open_eyes.png -transform={\"position\":{\"x\":500}} -id=bbb;\n;\nlabel:loop;\n;\nsetTransform:{\"position\":{\"x\":500}} -target=aaa -continue;\nsetTransform:{\"position\":{\"x\":-500}} -target=bbb -continue;\nsetTransform:{\"position\":{\"x\":-500}} -target=aaa -continue;\nsetTransform:{\"position\":{\"x\":500}} -target=bbb -continue;\n;\njumpLabel:loop;\n```\n\n部分命令自带 `continue` 参数，如\n- wait\n- intro (`hold` 与 `userForward` 均为 `false` 时)\n- playVideo"
+      },
+      "nobreak": {
+        "link": "https://docs.openwebgal.com/script-reference/commands/wait.html#nobreak",
+        "document": "### nobreak\n- 布尔值\n\n禁止玩家通过点击跳过这段等待。默认情况下，点击可以提前结束等待。自动播放时始终会等到时间结束。\n\n``` webgal\nwait:3000 -nobreak; 玩家必须等待 3 秒\n```"
       }
     }
   }

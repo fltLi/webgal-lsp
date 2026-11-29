@@ -9,6 +9,7 @@
     3. 解析 global.md 提取通用参数.
     4. 为每一条语句提取: 完整文档, 语句内容, 参数(含全局参数).
     5. 生成统一的 data/document.json, 供 Rust 编译期嵌入.
+    6. 从 src/config.md 的参数表提取配置项文档, 生成 data/config-document.json.
 
 用法:
     使用远程仓库(默认):
@@ -17,8 +18,11 @@
     使用本地仓库:
         python scripts/update-document.py --local-path /path/to/WebGAL_Doc
 
+    上述两种方式都会一并生成配置文档; 可用 --config-output 单独指定输出路径.
+
 输出:
     data/document.json
+    data/config-document.json
 """
 
 import argparse
@@ -46,8 +50,12 @@ ARGUMENTS_DIR = f"{BASE_PATH}/arguments"
 
 DOCS_BASE_URL = "https://docs.openwebgal.com"
 COMMANDS_BASE_URL = f"{DOCS_BASE_URL}/script-reference/commands/"
+CONFIG_BASE_URL = f"{DOCS_BASE_URL}/"
+CONFIG_PAGE_URL = f"{DOCS_BASE_URL}/config.html"
+CONFIG_DOC_PATH = "src/config.md"
 
 DEFAULT_OUTPUT = os.path.join("data", "document.json")
+DEFAULT_CONFIG_OUTPUT = os.path.join("data", "config-document.json")
 
 HTTP_TIMEOUT = 30
 
@@ -209,6 +217,25 @@ def load_local_files(local_root: str) -> Tuple[Dict[str, str], Dict[str, str]]:
     commands = read_md_files(cmds_dir)
     print(f"  ✅ arguments: {len(arguments)} 个片段, commands: {len(commands)} 个文件")
     return arguments, commands
+
+
+def load_config_document(local_root: str | None) -> str:
+    """加载 config.md 原文, 供配置项文档解析.
+
+    本地模式从 local_root/src/config.md 读取, 远程模式从 raw.githubusercontent.com 下载.
+    """
+    if local_root:
+        path = os.path.join(local_root, CONFIG_DOC_PATH)
+        print(f"📂 读取配置文档: {path}")
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read()
+
+    url = (
+        f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}"
+        f"/{BRANCH}/{CONFIG_DOC_PATH}"
+    )
+    print(f"🌐 下载配置文档: {url}")
+    return download_raw_content(url)
 
 
 # --------------------------------------------------------------------------- #
@@ -437,13 +464,15 @@ def parse_global_parameters(commands: Dict[str, str]) -> Dict[str, str]:
     return global_params
 
 
-def build_document_field(content: str, link: str) -> DocumentField:
+def build_document_field(
+    content: str, link: str, base_url: str = COMMANDS_BASE_URL
+) -> DocumentField:
     """根据内容和链接创建 DocumentField.
 
-    内容中的相对链接将转换为绝对链接, VitePress 的 ::: 容器语法也会
+    内容中的相对链接将按 base_url 转换为绝对链接, VitePress 的 ::: 容器语法也会
     转换为 GitHub Alert 语法.
     """
-    converted = convert_links_in_markdown(content, COMMANDS_BASE_URL)
+    converted = convert_links_in_markdown(content, base_url)
     converted = convert_vitepress_containers(converted)
     return DocumentField(link=link, document=converted.strip())
 
@@ -493,6 +522,45 @@ def parse_sentence(
     )
 
 
+def parse_config_entries(config_md: str) -> Dict[str, DocumentField]:
+    """从 config.md 的参数表提取 {配置名: 文档字段}.
+
+    只解析以 "| 参数 | 描述 |" 为表头的表格, 遇到非表格行即结束, 避免把正文里
+    "切换语言" 的取值表也当成配置项. 描述中的相对文件引用会转成绝对链接.
+    """
+    print("📝 解析 config.md 中的配置列表...")
+    entries: Dict[str, DocumentField] = {}
+    in_table = False
+
+    for line in config_md.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            if in_table:
+                break
+            continue
+
+        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", stripped)[1:-1]]
+        if len(cells) != 2:
+            if in_table:
+                break
+            continue
+
+        name, description = cells
+        if not in_table:
+            if name == "参数" and description == "描述":
+                in_table = True
+            continue
+        if re.fullmatch(r":?-+:?", name) or not name:
+            continue
+
+        entries[name] = build_document_field(
+            description.replace("\\|", "|"), CONFIG_PAGE_URL, CONFIG_BASE_URL
+        )
+
+    print(f"  ✅ 找到 {len(entries)} 个配置项.")
+    return entries
+
+
 def build_output(
     commands: Dict[str, str], global_params: Dict[str, str]
 ) -> Dict[str, SentenceEntry]:
@@ -528,6 +596,11 @@ def to_serializable(data: Dict[str, SentenceEntry]) -> Dict[str, Any]:
     return {k: asdict(v) for k, v in data.items()}
 
 
+def to_config_serializable(data: Dict[str, DocumentField]) -> Dict[str, Any]:
+    """将配置项文档字典转换为可 JSON 序列化的纯字典."""
+    return {k: asdict(v) for k, v in data.items()}
+
+
 # --------------------------------------------------------------------------- #
 # 主流程
 # --------------------------------------------------------------------------- #
@@ -547,7 +620,13 @@ def main() -> None:
         "--output",
         type=str,
         default=DEFAULT_OUTPUT,
-        help=f"输出 JSON 文件路径 (默认: {DEFAULT_OUTPUT}).",
+        help=f"语句文档 JSON 输出路径 (默认: {DEFAULT_OUTPUT}).",
+    )
+    parser.add_argument(
+        "--config-output",
+        type=str,
+        default=DEFAULT_CONFIG_OUTPUT,
+        help=f"配置文档 JSON 输出路径 (默认: {DEFAULT_CONFIG_OUTPUT}).",
     )
     args = parser.parse_args()
 
@@ -566,6 +645,15 @@ def main() -> None:
         json.dump(to_serializable(parsed_data), f, ensure_ascii=False, indent=2)
 
     print(f"\n✅ 成功生成 {output_path}, 包含 {len(parsed_data)} 条语句.")
+
+    config_md = load_config_document(args.local_path)
+    config_data = parse_config_entries(config_md)
+    config_output_path = args.config_output
+    os.makedirs(os.path.dirname(config_output_path), exist_ok=True)
+    with open(config_output_path, "w", encoding="utf-8") as f:
+        json.dump(to_config_serializable(config_data), f, ensure_ascii=False, indent=2)
+
+    print(f"✅ 成功生成 {config_output_path}, 包含 {len(config_data)} 个配置项.")
 
 
 if __name__ == "__main__":
