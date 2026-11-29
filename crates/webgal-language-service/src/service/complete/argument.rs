@@ -95,7 +95,7 @@ impl Complete for Sentence {
 }
 
 /// 补全文件目录
-fn complete_file<T, F>(
+pub fn complete_file<T, F>(
     folder: &Folder<T>,
     describe: F,
     input: &str,
@@ -377,7 +377,7 @@ pub fn trailing_variable(input: &str) -> Option<&str> {
     (!first.is_ascii_digit()).then_some(token)
 }
 
-fn try_complete_expression(
+pub fn try_complete_expression(
     input: &str,
     position: Position,
     variables: &VariableTable,

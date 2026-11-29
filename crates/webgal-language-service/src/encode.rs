@@ -6,7 +6,25 @@ use percent_encoding::percent_decode_str;
 use rayon::prelude::*;
 use webgal_language_core::sentence::Scene;
 
-use crate::project::Project;
+use crate::project::{ConfigInfo, Project};
+
+/// 按行提供原始文本, 用于解析器的 UTF-8 字节偏移与 LSP 的 UTF-16 列号互换.
+pub trait TextLines {
+    /// 返回从 0 开始计数的行原文, 不包含换行符.
+    fn line_text(&self, line: usize) -> Option<&str>;
+}
+
+impl TextLines for Scene {
+    fn line_text(&self, line: usize) -> Option<&str> {
+        self.sentences().get(line).map(|sentence| sentence.content)
+    }
+}
+
+impl TextLines for ConfigInfo {
+    fn line_text(&self, line: usize) -> Option<&str> {
+        self.content().get(line).map(String::as_str)
+    }
+}
 
 pub fn offset_utf16_to_utf8(content: &str, offset: u32) -> u32 {
     let mut utf8_pos: usize = 0;
@@ -38,12 +56,8 @@ pub fn offset_utf8_to_utf16(content: &str, offset: u32) -> u32 {
     utf16_pos as u32
 }
 
-pub fn position_utf16_to_utf8(scene: &Scene, position: Position) -> Position {
-    let Some(content) = scene
-        .sentences()
-        .get(position.line as usize)
-        .map(|sentence| sentence.content)
-    else {
+pub fn position_utf16_to_utf8(text: &impl TextLines, position: Position) -> Position {
+    let Some(content) = text.line_text(position.line as usize) else {
         return position;
     };
     let character = offset_utf16_to_utf8(content, position.character);
@@ -53,12 +67,8 @@ pub fn position_utf16_to_utf8(scene: &Scene, position: Position) -> Position {
     }
 }
 
-pub fn position_utf8_to_utf16(scene: &Scene, position: Position) -> Position {
-    let Some(content) = scene
-        .sentences()
-        .get(position.line as usize)
-        .map(|sentence| sentence.content)
-    else {
+pub fn position_utf8_to_utf16(text: &impl TextLines, position: Position) -> Position {
+    let Some(content) = text.line_text(position.line as usize) else {
         return position;
     };
     let character = offset_utf8_to_utf16(content, position.character);
@@ -68,17 +78,17 @@ pub fn position_utf8_to_utf16(scene: &Scene, position: Position) -> Position {
     }
 }
 
-pub fn range_utf16_to_utf8(scene: &Scene, range: Range) -> Range {
+pub fn range_utf16_to_utf8(text: &impl TextLines, range: Range) -> Range {
     Range {
-        start: position_utf16_to_utf8(scene, range.start),
-        end: position_utf16_to_utf8(scene, range.end),
+        start: position_utf16_to_utf8(text, range.start),
+        end: position_utf16_to_utf8(text, range.end),
     }
 }
 
-pub fn range_utf8_to_utf16(scene: &Scene, range: Range) -> Range {
+pub fn range_utf8_to_utf16(text: &impl TextLines, range: Range) -> Range {
     Range {
-        start: position_utf8_to_utf16(scene, range.start),
-        end: position_utf8_to_utf16(scene, range.end),
+        start: position_utf8_to_utf16(text, range.start),
+        end: position_utf8_to_utf16(text, range.end),
     }
 }
 
@@ -111,16 +121,16 @@ pub fn locations_utf8_to_utf16(project: &Project, project_root: &str, locations:
     });
 }
 
-pub fn text_edit_utf8_to_utf16(scene: &Scene, edit: TextEdit) -> TextEdit {
+pub fn text_edit_utf8_to_utf16(text: &impl TextLines, edit: TextEdit) -> TextEdit {
     TextEdit {
-        range: range_utf8_to_utf16(scene, edit.range),
+        range: range_utf8_to_utf16(text, edit.range),
         ..edit
     }
 }
 
-pub fn text_edits_utf8_to_utf16(scene: &Scene, edits: &mut [TextEdit]) {
+pub fn text_edits_utf8_to_utf16(text: &(impl TextLines + Sync), edits: &mut [TextEdit]) {
     edits.par_iter_mut().for_each(|edit| {
-        *edit = text_edit_utf8_to_utf16(scene, mem::take(edit));
+        *edit = text_edit_utf8_to_utf16(text, mem::take(edit));
     });
 }
 
@@ -139,9 +149,9 @@ pub fn diagnostic_utf8_to_utf16(scene: &Scene, diagnostic: Diagnostic) -> Diagno
     }
 }
 
-pub fn document_utf8_to_utf16(scene: &Scene, document: &mut Hover) {
+pub fn document_utf8_to_utf16(text: &impl TextLines, document: &mut Hover) {
     if let Some(ref mut range) = document.range {
-        *range = range_utf8_to_utf16(scene, *range);
+        *range = range_utf8_to_utf16(text, *range);
     }
 }
 
@@ -195,7 +205,7 @@ pub fn color_presentation_utf8_to_utf16(
     }
 }
 
-pub fn highlights_utf8_to_utf16(scene: &Scene, tokens: &mut [SemanticToken]) {
+pub fn highlights_utf8_to_utf16(text: &impl TextLines, tokens: &mut [SemanticToken]) {
     let mut current_line = 0;
     let mut current_byte_pos = 0; // 当前行内的字节偏移
     let mut prev_utf16_start = 0; // 上一个令牌的绝对 UTF-16 起始 (用于计算同行相对偏移)
@@ -216,7 +226,9 @@ pub fn highlights_utf8_to_utf16(scene: &Scene, tokens: &mut [SemanticToken]) {
         }
 
         // 获取当前行内容
-        let line_content = scene.sentences()[current_line].content;
+        let line_content = text
+            .line_text(current_line)
+            .expect("语义令牌指向的位置无效");
 
         // 计算 UTF-16 偏移
         let utf16_start = offset_utf8_to_utf16(line_content, current_byte_pos as u32) as usize;
@@ -260,17 +272,23 @@ pub fn inlay_hint_utf8_to_utf16(scene: &Scene, hint: InlayHint) -> InlayHint {
     }
 }
 
-pub fn completions_utf8_to_utf16(scene: &Scene, completions: &mut [CompletionItem]) {
+pub fn completions_utf8_to_utf16(
+    text: &(impl TextLines + Sync),
+    completions: &mut [CompletionItem],
+) {
     completions.par_iter_mut().for_each(|completion| {
-        *completion = completion_utf8_to_utf16(scene, mem::take(completion));
+        *completion = completion_utf8_to_utf16(text, mem::take(completion));
     });
 }
 
-pub fn completion_utf8_to_utf16(scene: &Scene, completion: CompletionItem) -> CompletionItem {
+pub fn completion_utf8_to_utf16(
+    text: &impl TextLines,
+    completion: CompletionItem,
+) -> CompletionItem {
     CompletionItem {
         text_edit: completion.text_edit.map(|edit| match edit {
             CompletionTextEdit::Edit(edit) => {
-                CompletionTextEdit::Edit(text_edit_utf8_to_utf16(scene, edit))
+                CompletionTextEdit::Edit(text_edit_utf8_to_utf16(text, edit))
             }
             _ => unimplemented!(),
         }),
@@ -352,6 +370,81 @@ mod tests {
         };
         assert_eq!(position_utf16_to_utf8(&scene, position), position);
         assert_eq!(position_utf8_to_utf16(&scene, position), position);
+    }
+
+    #[test]
+    fn config_position_and_completion_conversion_use_utf16_columns() {
+        let config = ConfigInfo::parse("  Game_name:夏影😀;");
+        let position = Position {
+            line: 0,
+            character: 14,
+        };
+        assert_eq!(
+            position_utf16_to_utf8(&config, position),
+            Position {
+                line: 0,
+                character: 18,
+            }
+        );
+        assert_eq!(
+            position_utf8_to_utf16(
+                &config,
+                Position {
+                    line: 0,
+                    character: 22,
+                }
+            ),
+            Position {
+                line: 0,
+                character: 16,
+            }
+        );
+
+        let mut completions = vec![CompletionItem {
+            text_edit: Some(CompletionTextEdit::Edit(TextEdit {
+                range: Range {
+                    start: Position {
+                        line: 0,
+                        character: 12,
+                    },
+                    end: Position {
+                        line: 0,
+                        character: 22,
+                    },
+                },
+                new_text: "新值".to_string(),
+            })),
+            ..Default::default()
+        }];
+        completions_utf8_to_utf16(&config, &mut completions);
+        let Some(CompletionTextEdit::Edit(edit)) = completions[0].text_edit.clone() else {
+            panic!("补全项应包含普通文本编辑");
+        };
+        assert_eq!(edit.range.start.character, 12);
+        assert_eq!(edit.range.end.character, 16);
+    }
+
+    #[test]
+    fn config_semantic_tokens_conversion_preserves_indentation() {
+        let config = ConfigInfo::parse("  Game_name:夏影;");
+        let mut tokens = crate::service::highlight_config(config.config());
+        highlights_utf8_to_utf16(&config, &mut tokens);
+        let columns: Vec<(u32, u32, u32)> = tokens
+            .iter()
+            .map(|token| (token.delta_line, token.delta_start, token.length))
+            .collect();
+        assert_eq!(columns, [(0, 2, 9), (0, 9, 1), (0, 1, 2), (0, 2, 1)]);
+    }
+
+    #[test]
+    fn config_formatting_edit_ends_at_utf16_line_end() {
+        let config = ConfigInfo::parse("  Game_name:夏影😀;  ");
+        let mut edits = crate::service::format_config(config.config());
+        text_edits_utf8_to_utf16(&config, &mut edits);
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].range.start.character, 0);
+        assert_eq!(edits[0].range.end.character, 19);
+        assert_eq!(edits[0].new_text, "Game_name:夏影😀;");
     }
 
     #[test]

@@ -26,7 +26,7 @@ mod variable;
 #[derive(Debug, Default, Getters)]
 pub struct Project {
     #[getset(get = "pub")]
-    config: Config,
+    config: ConfigInfo,
     #[getset(get = "pub")]
     resource: Resource,
     #[getset(get = "pub")]
@@ -36,9 +36,9 @@ pub struct Project {
 }
 
 impl Project {
-    pub fn new(config: Config) -> Self {
+    pub fn new(config: impl Into<ConfigInfo>) -> Self {
         Self {
-            config,
+            config: config.into(),
             resource: Resource::new(),
             ident: IdentTable::new(),
             variable: VariableTable::default(),
@@ -74,7 +74,7 @@ impl Project {
         match kind {
             ResourceKind::Config => {
                 let content = f().map_err(ErrorKind::Content).map_err(make_error)?;
-                self.config = Config::from_str(&content);
+                self.config = ConfigInfo::parse(&content);
             }
 
             ResourceKind::Scene => {
@@ -218,7 +218,7 @@ impl Project {
 #[cfg(feature = "simulate-diagnose")]
 impl<'a> ProjectView<'a> for &'a Project {
     fn get_config(&self) -> &'a Config {
-        self.config()
+        self.config().config()
     }
 
     fn get_scene(&self, path: &str) -> Option<&'a Scene> {
@@ -234,6 +234,34 @@ impl<'a> ProjectView<'a> for &'a Project {
 
     fn get_animation(&self, name: &str) -> Option<&'a AnimationList> {
         self.resource().get_animation(name)
+    }
+}
+
+/// 项目配置模型及其原始行文本
+#[derive(Debug, Default, Getters)]
+pub struct ConfigInfo {
+    #[getset(get = "pub")]
+    config: Config,
+    #[getset(get = "pub")]
+    content: Vec<String>,
+}
+
+impl ConfigInfo {
+    /// 解析配置并保留原始行, 供语言服务换算位置编码
+    pub fn parse(config: &str) -> Self {
+        Self {
+            config: Config::from_str(config),
+            content: config.lines().map(str::to_string).collect(),
+        }
+    }
+}
+
+impl From<Config> for ConfigInfo {
+    fn from(config: Config) -> Self {
+        Self {
+            config,
+            content: Vec::new(),
+        }
     }
 }
 

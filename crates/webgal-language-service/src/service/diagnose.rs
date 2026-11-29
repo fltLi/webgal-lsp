@@ -12,6 +12,8 @@ use crate::{
 mod environment;
 mod syntax;
 
+// TODO: 为配置文件添加资源诊断、模拟执行诊断
+
 /// 为项目提供诊断
 ///
 /// # Behavior

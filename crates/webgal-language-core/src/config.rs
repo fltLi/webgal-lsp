@@ -9,6 +9,8 @@ use serde::Serialize;
 
 use crate::util::span_of;
 
+// TODO: 为配置文件添加 `nolint` 支持
+
 // -------- config entry --------
 
 /// 配置条目, 可表示配置 / 注释 / 空行

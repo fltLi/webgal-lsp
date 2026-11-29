@@ -17,6 +17,7 @@ import 'monaco-editor/esm/vs/language/typescript/monaco.contribution';
 import 'monaco-editor/esm/vs/basic-languages/monaco.contribution';
 import { invoke } from '@tauri-apps/api/core';
 
+import { highlightConfig, highlightConfigAll } from '../commands/highlight';
 import { diagnosticSignature } from '../diagnostics/model';
 import { fs } from '../lib/fs';
 import { toUri } from '../lib/uri';
@@ -37,10 +38,10 @@ import { installDocAlerts } from './doc-alert';
 import { resolveSemanticTokens } from './highlight-fallback';
 // 语言判据放在纯模块里 (可单测, 见 `lsp/language.ts`); 这里连同 `LANGUAGE_ID` 一起转出去,
 // 让既有 import 点 (`ui/CodeEditor.svelte` 等) 不必改。
-import { LANGUAGE_ID, languageForPath } from './language';
+import { CONFIG_LANGUAGE_ID, LANGUAGE_ID, languageForPath, lspLanguageIdForPath } from './language';
 import { applyTextEdits, renameFileEdits, type RenameFileEdit } from './rename';
 
-export { LANGUAGE_ID, languageForPath };
+export { CONFIG_LANGUAGE_ID, LANGUAGE_ID, languageForPath, lspLanguageIdForPath };
 
 // Monaco 内部模块 (无公开类型声明): 用于在启动时把补全详情面板设为默认展开
 // (expandSuggestionDocs 标志默认 false, 会导致补全项文档不显示)。
@@ -70,6 +71,7 @@ self.MonacoEnvironment = {
 // 服务端 completionProvider.triggerCharacters (见 crates/webgal-language-service/src/service/complete.rs):
 // 输入这些符号时自动触发补全 (Monaco 原生支持 provider 级 triggerCharacters)。
 export const TRIGGER_CHARACTERS = [':', '-', '=', '{', '/', '\\', '"'];
+export const CONFIG_TRIGGER_CHARACTERS = [...TRIGGER_CHARACTERS, '|'];
 
 // Monaco model -> 原始系统路径。
 // 不能依赖 `model.uri.toString()` 往返还原路径: Monaco 的 Uri 会把
@@ -355,6 +357,144 @@ async function applyRename(
   };
 }
 
+/** 注册全文与区间语义高亮; 本地高亮与 LSP 使用同一份 token 图例。 */
+function registerSemanticTokensProviders(
+  languageId: string,
+  highlightAll: (text: string) => Promise<number[]>,
+  highlightRange: (
+    text: string,
+    startLine: number,
+    startCharacter: number,
+    endLine: number,
+    endCharacter: number
+  ) => Promise<number[]>
+): void {
+  monaco.languages.registerDocumentSemanticTokensProvider(languageId, {
+    getLegend: semanticTokenLegend,
+    provideDocumentSemanticTokens: async (model, _lastResultId, token) => {
+      const path = pathOfModel(model);
+      const text = model.getValue();
+      if (!path) {
+        try {
+          return { data: new Uint32Array(await highlightAll(text)) };
+        } catch {
+          return null;
+        }
+      }
+      const data = await resolveSemanticTokens({
+        lsp: () => lspClient.semanticTokens(path),
+        local: () => highlightAll(text),
+        budgetMs: HIGHLIGHT_LSP_BUDGET_MS,
+        retryMs: HIGHLIGHT_RETRY_MS,
+        isCancelled: () => token.isCancellationRequested,
+      });
+      return { data: new Uint32Array(data ?? []) };
+    },
+    releaseDocumentSemanticTokens: () => {},
+  });
+
+  monaco.languages.registerDocumentRangeSemanticTokensProvider(languageId, {
+    getLegend: semanticTokenLegend,
+    provideDocumentRangeSemanticTokens: async (model, range) => {
+      const startLine = range.startLineNumber - 1;
+      const startCharacter = range.startColumn - 1;
+      const endLine = range.endLineNumber - 1;
+      const endCharacter = range.endColumn - 1;
+      const path = pathOfModel(model);
+      try {
+        const data = path
+          ? await lspClient.semanticTokensRange(path, {
+              start: { line: startLine, character: startCharacter },
+              end: { line: endLine, character: endCharacter },
+            })
+          : await highlightRange(model.getValue(), startLine, startCharacter, endLine, endCharacter);
+        // 空结果也要提交: Monaco 会据此清掉该区间上一次的高亮
+        return { data: new Uint32Array(data ?? []) };
+      } catch {
+        return null;
+      }
+    },
+  });
+}
+
+function registerCompletionProvider(languageId: string, triggerCharacters: string[]): void {
+  monaco.languages.registerCompletionItemProvider(languageId, {
+    triggerCharacters,
+    provideCompletionItems: async (model, position) => {
+      const path = pathOfModel(model);
+      if (!path) return { suggestions: [] };
+      const word = model.getWordUntilPosition(position);
+      const fallbackRange = new monaco.Range(
+        position.lineNumber,
+        word.startColumn,
+        position.lineNumber,
+        word.endColumn
+      );
+      try {
+        const items = await lspClient.completion(path, {
+          line: position.lineNumber - 1,
+          character: position.column - 1,
+        });
+        if (!items || items.length === 0) return { suggestions: [] };
+        const suggestions = items.map((item) => toCompletionItem(item, fallbackRange, completionDeps));
+        await Promise.all(
+          suggestions.map(async (item) => {
+            const documentation =
+              typeof item.documentation === 'string' ? item.documentation : item.documentation?.value;
+            if (documentation) await primeDocCodeBlocks(documentation);
+          })
+        );
+        return { suggestions };
+      } catch {
+        return { suggestions: [] };
+      }
+    },
+  });
+}
+
+function registerHoverProvider(languageId: string): void {
+  monaco.languages.registerHoverProvider(languageId, {
+    provideHover: async (model, position) => {
+      const path = pathOfModel(model);
+      if (!path) return null;
+      try {
+        const hover = await lspClient.hover(path, {
+          line: position.lineNumber - 1,
+          character: position.column - 1,
+        });
+        if (!hover || !hover.contents) return null;
+        const text = hoverText(hover);
+        if (!text.trim()) return null;
+        await primeDocCodeBlocks(text);
+        return {
+          range: hover.range
+            ? toMonacoRange(hover.range)
+            : new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column),
+          contents: [{ value: text, isTrusted: false }],
+        };
+      } catch {
+        return null;
+      }
+    },
+  });
+}
+
+function registerFormattingProvider(languageId: string): void {
+  monaco.languages.registerDocumentFormattingEditProvider(languageId, {
+    provideDocumentFormattingEdits: async (model) => {
+      const path = pathOfModel(model);
+      if (!path) return null;
+      try {
+        const edits = await lspClient.formatting(path);
+        if (!edits || edits.length === 0) return null;
+        return edits.map(toMonacoTextEdit);
+      } catch {
+        return null;
+      }
+    },
+  });
+}
+
 export function setupMonaco(): void {
   if (setupDone) return;
   setupDone = true;
@@ -377,6 +517,7 @@ export function setupMonaco(): void {
 
   defineWebgalThemes();
   monaco.languages.register({ id: LANGUAGE_ID });
+  monaco.languages.register({ id: CONFIG_LANGUAGE_ID });
 
   /*
    * 文本预处理那个语言 (`webgal-novel`) 也在这里注册。
@@ -410,6 +551,10 @@ export function setupMonaco(): void {
     ],
   });
 
+  monaco.languages.setLanguageConfiguration(CONFIG_LANGUAGE_ID, {
+    comments: { lineComment: ';' },
+  });
+
   // 文档代码块 (hover / 补全项的 ```webgal) 的高亮: Monaco 渲染代码块时走
   // `tokenizeToString` -> `TokenizationRegistry.getOrCreate(languageId)`, 即只认"语言注册的
   // tokenizer", 它不会自己消费 LSP 的 semantic tokens; 而 WebGAL 的高亮只有后端一份, 所以这里
@@ -422,68 +567,15 @@ export function setupMonaco(): void {
   // (见 doc-alert.ts; npm 上的 `marked` 不是同一个实例)。
   installDocAlerts(monacoMarked);
 
-  // 语义高亮: 全文与区间两个 provider 都注册, 二者共用同一份 legend。
-  //
-  // Monaco 里"空回包也算完成": 全文 provider 一有回包 (包括返回 null), 该 model 就被记成语义
-  // token 已完成, 之后区间 provider 不再被调用。因此全文 provider 不能一上来就把空答案交出去
-  // —— 语言服务在项目还没扫完时对本项目文件只会回空, 一旦被记成"已完成", 这个场景就再也不会有
-  // 高亮。取值策略 (预算内重试 + 超时退回本地高亮) 见 highlight-fallback.ts。
-  monaco.languages.registerDocumentSemanticTokensProvider(LANGUAGE_ID, {
-    getLegend: semanticTokenLegend,
-    provideDocumentSemanticTokens: async (model, _lastResultId, token) => {
-      const path = pathOfModel(model);
-      const text = model.getValue();
-      // 内存文档 (如文本预处理生成的脚本) 没有 LSP 路径: 调用后端整篇高亮
-      if (!path) {
-        try {
-          return { data: new Uint32Array(await highlightScene(text)) };
-        } catch {
-          return null;
-        }
-      }
-      const data = await resolveSemanticTokens({
-        lsp: () => lspClient.semanticTokens(path),
-        local: () => highlightScene(text),
-        budgetMs: HIGHLIGHT_LSP_BUDGET_MS,
-        retryMs: HIGHLIGHT_RETRY_MS,
-        isCancelled: () => token.isCancellationRequested,
-      });
-      return { data: new Uint32Array(data ?? []) };
-    },
-    // 无 resultId (不使用 delta 协议), 无需释放
-    releaseDocumentSemanticTokens: () => {},
-  });
-
-  monaco.languages.registerDocumentRangeSemanticTokensProvider(LANGUAGE_ID, {
-    getLegend: semanticTokenLegend,
-    provideDocumentRangeSemanticTokens: async (model, range) => {
-      // Monaco 行列从 1 开始, LSP 从 0 开始
-      const startLine = range.startLineNumber - 1;
-      const startCharacter = range.startColumn - 1;
-      const endLine = range.endLineNumber - 1;
-      const endCharacter = range.endColumn - 1;
-      const path = pathOfModel(model);
-      try {
-        // 内存文档 (如文本预处理生成的脚本) 没有 LSP 路径: 调用后端单场景高亮。
-        const data = path
-          ? await lspClient.semanticTokensRange(path, {
-              start: { line: startLine, character: startCharacter },
-              end: { line: endLine, character: endCharacter },
-            })
-          : await invoke<number[]>('highlight_scene', {
-              text: model.getValue(),
-              startLine,
-              startCharacter,
-              endLine,
-              endCharacter,
-            });
-        // 空结果也要提交: Monaco 会据此清掉该区间上一次的高亮
-        return { data: new Uint32Array(data ?? []) };
-      } catch {
-        return null;
-      }
-    },
-  });
+  // 全文 provider 不能立即交出空答案: Monaco 会把该 model 记为语义 token 已完成, 之后区间 provider
+  // 不再被调用。语言服务在项目扫描期间可能回空, 因此预算内重试, 超时后退回本地高亮。
+  registerSemanticTokensProviders(
+    LANGUAGE_ID,
+    highlightScene,
+    (text, startLine, startCharacter, endLine, endCharacter) =>
+      invoke<number[]>('highlight_scene', { text, startLine, startCharacter, endLine, endCharacter })
+  );
+  registerSemanticTokensProviders(CONFIG_LANGUAGE_ID, highlightConfigAll, highlightConfig);
 
   monaco.languages.registerInlayHintsProvider(LANGUAGE_ID, {
     provideInlayHints: async (model, range) => {
@@ -504,67 +596,11 @@ export function setupMonaco(): void {
     },
   });
 
-  monaco.languages.registerCompletionItemProvider(LANGUAGE_ID, {
-    triggerCharacters: TRIGGER_CHARACTERS,
-    provideCompletionItems: async (model, position) => {
-      const path = pathOfModel(model);
-      if (!path) return { suggestions: [] };
-      const word = model.getWordUntilPosition(position);
-      const fallbackRange = new monaco.Range(
-        position.lineNumber,
-        word.startColumn,
-        position.lineNumber,
-        word.endColumn
-      );
-      try {
-        const items = await lspClient.completion(path, {
-          line: position.lineNumber - 1,
-          character: position.column - 1,
-        });
-        if (!items || items.length === 0) return { suggestions: [] };
-        const suggestions = items.map((item) => toCompletionItem(item, fallbackRange, completionDeps));
-        // 补全项的文档里也有 ```webgal 代码块: 交给后端高亮并缓存, 之后 Monaco 渲染它们时
-        // 用同步 tokenizer 取色 (见 code-block-highlight.ts)
-        await Promise.all(
-          suggestions.map(async (item) => {
-            const documentation =
-              typeof item.documentation === 'string' ? item.documentation : item.documentation?.value;
-            if (documentation) await primeDocCodeBlocks(documentation);
-          })
-        );
-        return { suggestions };
-      } catch {
-        return { suggestions: [] };
-      }
-    },
-  });
+  registerCompletionProvider(LANGUAGE_ID, TRIGGER_CHARACTERS);
+  registerCompletionProvider(CONFIG_LANGUAGE_ID, CONFIG_TRIGGER_CHARACTERS);
 
-  monaco.languages.registerHoverProvider(LANGUAGE_ID, {
-    provideHover: async (model, position) => {
-      const path = pathOfModel(model);
-      if (!path) return null;
-      try {
-        const hover = await lspClient.hover(path, {
-          line: position.lineNumber - 1,
-          character: position.column - 1,
-        });
-        if (!hover || !hover.contents) return null;
-        const text = hoverText(hover);
-        if (!text.trim()) return null;
-        // 文档里的 ```webgal 代码块交给后端高亮并缓存 (Monaco 渲染代码块时才用同步 tokenizer
-        // 取色, 所以必须在返回前完成; 见 code-block-highlight.ts)
-        await primeDocCodeBlocks(text);
-        return {
-          range: hover.range
-            ? toMonacoRange(hover.range)
-            : new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column),
-          contents: [{ value: text, isTrusted: false }],
-        };
-      } catch {
-        return null;
-      }
-    },
-  });
+  registerHoverProvider(LANGUAGE_ID);
+  registerHoverProvider(CONFIG_LANGUAGE_ID);
 
   monaco.languages.registerReferenceProvider(LANGUAGE_ID, {
     provideReferences: async (model, position) => {
@@ -698,19 +734,8 @@ export function setupMonaco(): void {
     },
   });
 
-  monaco.languages.registerDocumentFormattingEditProvider(LANGUAGE_ID, {
-    provideDocumentFormattingEdits: async (model) => {
-      const path = pathOfModel(model);
-      if (!path) return null;
-      try {
-        const edits = await lspClient.formatting(path);
-        if (!edits || edits.length === 0) return null;
-        return edits.map(toMonacoTextEdit);
-      } catch {
-        return null;
-      }
-    },
-  });
+  registerFormattingProvider(LANGUAGE_ID);
+  registerFormattingProvider(CONFIG_LANGUAGE_ID);
 }
 
 export function setMonacoTheme(dark: boolean): void {

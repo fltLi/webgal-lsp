@@ -3,10 +3,26 @@ use std::{collections::HashMap, fmt};
 use lsp_types::*;
 use once_cell::sync::Lazy;
 use serde::Deserialize;
-use webgal_language_core::sentence::{Scene, Sentence, SentenceInfo, SentenceLocation};
+use webgal_language_core::{
+    config::Config,
+    sentence::{Scene, Sentence, SentenceInfo, SentenceLocation},
+};
 
 pub fn document_capability() -> HoverProviderCapability {
     HoverProviderCapability::Simple(true)
+}
+
+/// 配置文件悬浮文档
+pub fn document_config(config: &Config, position: Position) -> Option<Hover> {
+    let entry = config.entries().get(position.line as usize)?;
+    let span = config.spans().get(position.line as usize)?;
+    if !span.name.contains(&(position.character as usize)) {
+        return None;
+    }
+    document_config_entry(&entry.name).map(|document| Hover {
+        contents: HoverContents::Markup(document.to_markdown()),
+        range: None, // TODO: 设置区间
+    })
 }
 
 /// 悬浮文档
@@ -35,14 +51,23 @@ pub fn document(scene: &Scene, position: Position) -> Option<Hover> {
     };
     documentation.map(|document| Hover {
         contents: HoverContents::Markup(document.to_markdown()),
-        range: None,
+        range: None, // TODO: 设置区间
     })
 }
+
+static CONFIG_DOCUMENT: Lazy<HashMap<String, Document>> = Lazy::new(|| {
+    serde_json::from_str(include_str!("../../data/config-document.json"))
+        .expect("WebGAL 配置离线文档 JSON 解析失败")
+});
 
 static DOCUMENT: Lazy<HashMap<String, SentenceDocument>> = Lazy::new(|| {
     serde_json::from_str(include_str!("../../data/document.json"))
         .expect("WebGAL 离线文档 JSON 解析失败")
 });
+
+pub(crate) fn document_config_entry(name: &str) -> Option<&'static Document> {
+    CONFIG_DOCUMENT.get(name)
+}
 
 pub(crate) fn document_command(command: &str) -> Option<&'static Document> {
     DOCUMENT.get(command).map(|sentence| &sentence.command)
