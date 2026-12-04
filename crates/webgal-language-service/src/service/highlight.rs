@@ -70,13 +70,13 @@ pub fn highlight_config_range(config: &Config, span: Range) -> Vec<SemanticToken
         .iter()
         .enumerate()
         .filter(|(line, _)| (span.start.line as usize..=span.end.line as usize).contains(line))
-        .flat_map(|(line, (entry, entry_span))| {
+        .flat_map(|(line, info)| {
             let mut tokens = Vec::new();
             let mut last_end = 0;
 
             highlight_config_entry(
-                entry,
-                entry_span,
+                &info.entry,
+                &info.span,
                 |PrimaryToken {
                      span: token_span,
                      kind,

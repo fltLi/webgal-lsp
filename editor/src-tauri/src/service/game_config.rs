@@ -46,8 +46,8 @@ pub(crate) fn read_game_config_at(project_path: &Path) -> Result<GameConfigReadR
 fn parse_config_entries(text: &str) -> Vec<ConfigEntry> {
     Config::from_str(text)
         .iter()
-        .filter(|(entry, _)| entry.is_config())
-        .map(|(entry, _)| entry.clone())
+        .filter(|info| info.entry.is_config())
+        .map(|info| info.entry.clone())
         .collect()
 }
 

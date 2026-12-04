@@ -24,7 +24,6 @@ anyhow.workspace = true
 thiserror.workspace = true
 
 ouroboros.workspace = true
-getset.workspace = true
 derive_more.workspace = true
 strum.workspace = true
 serde.workspace = true

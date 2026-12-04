@@ -998,7 +998,7 @@ impl LanguageServer for Backend {
                     info!(project = %project_path, path = %resource_path, "Documenting config");
                     let config = project.config();
                     let position = position_utf16_to_utf8(config, params.text_document_position_params.position);
-                    let mut documentation = document_config(config.config(), position)?;
+                    let mut documentation = document_config(config, position)?;
                     document_utf8_to_utf16(config, &mut documentation);
                     Some(documentation)
                 }
@@ -1059,7 +1059,7 @@ impl LanguageServer for Backend {
                 ResourceKind::Config => {
                     info!(project = %project_path, path = %resource_path, "Highlight config");
                     let config = project.config();
-                    let mut tokens = highlight_config(config.config());
+                    let mut tokens = highlight_config(config);
                     highlights_utf8_to_utf16(config, &mut tokens);
                     Some(tokens)
                 }
@@ -1125,7 +1125,7 @@ impl LanguageServer for Backend {
                     info!(project = %project_path, path = %resource_path, "Highlight config range");
                     let config = project.config();
                     let span = range_utf16_to_utf8(config, params.range);
-                    let mut tokens = highlight_config_range(config.config(), span);
+                    let mut tokens = highlight_config_range(config, span);
                     highlights_utf8_to_utf16(config, &mut tokens);
                     Some(tokens)
                 }
@@ -1240,7 +1240,7 @@ impl LanguageServer for Backend {
                     info!(project = %project_path, path = %resource_path, "Completing config");
                     let config = project.config();
                     let position = position_utf16_to_utf8(config, params.text_document_position.position);
-                    let mut completions = complete_config(config.config(), position, &project);
+                    let mut completions = complete_config(config, position, &project);
                     completions_utf8_to_utf16(config, &mut completions);
                     Some(completions)
                 }
@@ -1301,7 +1301,7 @@ impl LanguageServer for Backend {
                 ResourceKind::Config => {
                     info!(project = %project_path, path = %resource_path, "Formatting config");
                     let config = project.config();
-                    let mut edits = format_config(config.config());
+                    let mut edits = format_config(config);
                     text_edits_utf8_to_utf16(config, &mut edits);
                     Some(edits)
                 }

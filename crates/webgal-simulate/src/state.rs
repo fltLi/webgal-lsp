@@ -78,11 +78,11 @@ impl State {
     /// * 将所有条目视为普通变量插入基底层.
     pub fn from_config(config: &Config) -> Self {
         let mut variables = VariableTable::default();
-        for (entry, _) in config.iter() {
+        for info in config.iter() {
             variables.set_base(
-                entry.name.clone(),
-                Value::from_str(&entry.value)
-                    .unwrap_or_else(|_| Value::String(entry.value.clone())),
+                info.entry.name.clone(),
+                Value::from_str(&info.entry.value)
+                    .unwrap_or_else(|_| Value::String(info.entry.value.clone())),
             );
         }
         Self {

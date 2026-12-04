@@ -1,6 +1,6 @@
 use lsp_types::*;
 use webgal_language_core::{
-    config::Config,
+    config::{Config, ConfigInfo},
     sentence::{Scene, SentenceInfo, SentenceLocation},
 };
 
@@ -40,12 +40,10 @@ pub fn complete_config(
     project: &Project,
 ) -> Vec<CompletionItem> {
     // 定位输入
-    let (Some(entry), Some(span)) = (
-        config.entries().get(position.line as usize),
-        config.spans().get(position.line as usize),
-    ) else {
+    let Some(info) = config.get(position.line as usize) else {
         return Vec::default();
     };
+    let ConfigInfo { entry, span, .. } = info;
 
     // 转发补全
     let completions = if (span.name.start..=span.name.end).contains(&(position.character as usize))

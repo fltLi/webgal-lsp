@@ -4,9 +4,9 @@ use lsp_types::*;
 use path_tree::canonicalize;
 use percent_encoding::percent_decode_str;
 use rayon::prelude::*;
-use webgal_language_core::sentence::Scene;
+use webgal_language_core::{config::Config, sentence::Scene};
 
-use crate::project::{ConfigInfo, Project};
+use crate::project::Project;
 
 /// 按行提供原始文本, 用于解析器的 UTF-8 字节偏移与 LSP 的 UTF-16 列号互换.
 pub trait TextLines {
@@ -20,9 +20,9 @@ impl TextLines for Scene {
     }
 }
 
-impl TextLines for ConfigInfo {
+impl TextLines for Config {
     fn line_text(&self, line: usize) -> Option<&str> {
-        self.content().get(line).map(String::as_str)
+        self.get(line).map(|info| info.content.as_str())
     }
 }
 
@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn config_position_and_completion_conversion_use_utf16_columns() {
-        let config = ConfigInfo::parse("  Game_name:夏影😀;");
+        let config = Config::from_str("  Game_name:夏影😀;");
         let position = Position {
             line: 0,
             character: 14,
@@ -426,8 +426,8 @@ mod tests {
 
     #[test]
     fn config_semantic_tokens_conversion_preserves_indentation() {
-        let config = ConfigInfo::parse("  Game_name:夏影;");
-        let mut tokens = crate::service::highlight_config(config.config());
+        let config = Config::from_str("  Game_name:夏影;");
+        let mut tokens = crate::service::highlight_config(&config);
         highlights_utf8_to_utf16(&config, &mut tokens);
         let columns: Vec<(u32, u32, u32)> = tokens
             .iter()
@@ -438,8 +438,8 @@ mod tests {
 
     #[test]
     fn config_formatting_edit_ends_at_utf16_line_end() {
-        let config = ConfigInfo::parse("  Game_name:夏影😀;  ");
-        let mut edits = crate::service::format_config(config.config());
+        let config = Config::from_str("  Game_name:夏影😀;  ");
+        let mut edits = crate::service::format_config(&config);
         text_edits_utf8_to_utf16(&config, &mut edits);
         assert_eq!(edits.len(), 1);
         assert_eq!(edits[0].range.start.character, 0);

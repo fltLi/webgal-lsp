@@ -1,9 +1,8 @@
 //! 游戏配置
 
-use std::{collections::HashSet, fmt, iter::Zip, ops::Range, slice, vec};
+use std::{collections::HashSet, fmt, ops::Range};
 
-use derive_more::Deref;
-use getset::Getters;
+use derive_more::{Deref, DerefMut, From, Into, IntoIterator};
 #[cfg(feature = "serde")]
 use serde::Serialize;
 
@@ -11,7 +10,17 @@ use crate::util::span_of;
 
 // TODO: 为配置文件添加 `nolint` 支持
 
-// -------- config entry --------
+// -------- entry --------
+
+/// 配置条目信息打包
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deref)]
+#[cfg_attr(feature = "serde", derive(Serialize), serde(rename_all = "camelCase"))]
+pub struct ConfigInfo {
+    #[deref]
+    pub content: String,
+    pub entry: ConfigEntry,
+    pub span: ConfigSpan,
+}
 
 /// 配置条目, 可表示配置 / 注释 / 空行
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -32,6 +41,25 @@ pub struct ConfigSpan {
     pub name: Range<usize>,
     pub value: Option<Range<usize>>,
     pub comment: Option<Range<usize>>,
+}
+
+impl ConfigInfo {
+    /// 解析单条配置
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_str(line: &str) -> Self {
+        let (entry, span) = ConfigEntry::from_str(line);
+        Self {
+            content: line.to_string(),
+            entry,
+            span,
+        }
+    }
+}
+
+impl fmt::Display for ConfigInfo {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        self.entry.fmt(f)
+    }
 }
 
 impl ConfigEntry {
@@ -118,14 +146,9 @@ impl ConfigSpan {
 // -------- config --------
 
 /// 配置列表
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Getters, Deref)]
-pub struct Config {
-    #[getset(get = "pub")]
-    #[deref]
-    entries: Vec<ConfigEntry>,
-    #[getset(get = "pub")]
-    spans: Vec<ConfigSpan>,
-}
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, From, Into, IntoIterator, Deref, DerefMut)]
+#[cfg_attr(feature = "serde", derive(Serialize), serde(rename_all = "camelCase"))]
+pub struct Config(Vec<ConfigInfo>);
 
 impl Config {
     /// 解析配置列表
@@ -134,8 +157,7 @@ impl Config {
     /// * 跨行配置的解析与 WebGAL 实际行为不符.
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(config: &str) -> Self {
-        let (entries, spans) = config.lines().map(ConfigEntry::from_str).collect();
-        Self { entries, spans }
+        Self(config.lines().map(ConfigInfo::from_str).collect())
     }
 
     /// 查找指定配置
@@ -145,8 +167,8 @@ impl Config {
         self.iter()
             .enumerate()
             .rev()
-            .find(|(_, (entry, _))| entry.name == name)
-            .map(|(i, (entry, span))| (i, entry, span))
+            .find(|(_, info)| info.entry.name == name)
+            .map(|(i, info)| (i, &info.entry, &info.span))
     }
 
     /// 返回注释重复配置项, 移除连续空行的新配置
@@ -154,12 +176,12 @@ impl Config {
         let mut last_is_empty = true; // 移除首个空行
         let mut configs = HashSet::new();
 
-        let (entries, spans) = self
+        let infos = self
             .iter()
-            .filter_map(|(entry, span)| {
+            .filter_map(|info| {
                 let mut keep = true;
 
-                if entry.is_empty() {
+                if info.entry.is_empty() {
                     keep &= !last_is_empty;
                     last_is_empty = true;
                 } else {
@@ -170,60 +192,35 @@ impl Config {
                     return None;
                 }
 
-                if entry.is_config() && !configs.insert(entry.name.as_str()) {
-                    let entry = ConfigEntry {
-                        comment: format!("[duplicate] {entry}"),
-                        ..Default::default()
-                    };
-                    let comment_end = span
+                let mut info = info.clone();
+                if info.entry.is_config() && !configs.insert(info.entry.name.clone()) {
+                    let comment = format!("[duplicate] {}", info.entry);
+                    let comment_end = info
+                        .span
                         .comment
                         .as_ref()
-                        .or(span.value.as_ref())
-                        .map_or(span.name.end, |range| range.end);
-                    let span = ConfigSpan {
-                        name: span.name.start..span.name.start,
-                        value: None,
-                        comment: Some(span.name.start..comment_end),
+                        .or(info.span.value.as_ref())
+                        .map_or(info.span.name.end, |range| range.end);
+                    info.entry = ConfigEntry {
+                        comment,
+                        ..Default::default()
                     };
-                    Some((entry, span))
-                } else {
-                    Some((entry.clone(), span.clone()))
+                    info.span = ConfigSpan {
+                        name: info.span.name.start..info.span.name.start,
+                        value: None,
+                        comment: Some(info.span.name.start..comment_end),
+                    };
                 }
+                Some(info)
             })
             .collect();
-        Self { entries, spans }
-    }
-
-    /// 遍历配置及其区间
-    pub fn iter(&self) -> Zip<slice::Iter<'_, ConfigEntry>, slice::Iter<'_, ConfigSpan>> {
-        self.entries.iter().zip(&self.spans)
-    }
-}
-
-impl IntoIterator for Config {
-    type IntoIter = Zip<vec::IntoIter<ConfigEntry>, vec::IntoIter<ConfigSpan>>;
-    type Item = (ConfigEntry, ConfigSpan);
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.entries.into_iter().zip(self.spans)
+        Self(infos)
     }
 }
 
 impl fmt::Display for Config {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        self.entries
-            .iter()
-            .try_for_each(|entry| writeln!(f, "{entry}"))
-    }
-}
-
-#[cfg(feature = "serde")]
-impl Serialize for Config {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        self.entries.serialize(serializer)
+        self.iter().try_for_each(|entry| writeln!(f, "{entry}"))
     }
 }
 
@@ -370,33 +367,33 @@ Game_key:abc;
 ";
         let config = Config::from_str(input);
         assert_eq!(config.len(), 3);
-        assert_eq!(config[0].name, "Game_name");
-        assert_eq!(config[0].value, "test");
-        assert_eq!(config[1].name, "");
-        assert_eq!(config[1].comment, "comment line");
-        assert_eq!(config[2].name, "Game_key");
-        assert_eq!(config[2].value, "abc");
-        assert_eq!(config.spans()[2].name, 0..8);
+        assert_eq!(config[0].entry.name, "Game_name");
+        assert_eq!(config[0].entry.value, "test");
+        assert_eq!(config[1].entry.name, "");
+        assert_eq!(config[1].entry.comment, "comment line");
+        assert_eq!(config[2].entry.name, "Game_key");
+        assert_eq!(config[2].entry.value, "abc");
+        assert_eq!(config[2].span.name, 0..8);
     }
 
     #[test]
-    fn config_iter_zip_entries_and_spans() {
+    fn config_iter_bundles_entries_and_spans() {
         let config = Config::from_str("a:1;\nb:2;");
-        let pairs: Vec<_> = config.iter().collect();
-        assert_eq!(pairs.len(), 2);
-        assert_eq!(pairs[0].0.name, "a");
-        assert_eq!(pairs[0].1.name, 0..1);
-        assert_eq!(pairs[1].0.name, "b");
-        assert_eq!(pairs[1].1.name, 0..1);
+        let infos: Vec<_> = config.iter().collect();
+        assert_eq!(infos.len(), 2);
+        assert_eq!(infos[0].entry.name, "a");
+        assert_eq!(infos[0].span.name, 0..1);
+        assert_eq!(infos[1].entry.name, "b");
+        assert_eq!(infos[1].span.name, 0..1);
     }
 
     #[test]
     fn config_into_iter_owned() {
         let config = Config::from_str("a:1;\nb:2;");
-        let pairs: Vec<_> = config.into_iter().collect();
-        assert_eq!(pairs.len(), 2);
-        assert_eq!(pairs[1].0.value, "2");
-        assert_eq!(pairs[1].1.value, Some(2..3));
+        let infos: Vec<_> = config.into_iter().collect();
+        assert_eq!(infos.len(), 2);
+        assert_eq!(infos[1].entry.value, "2");
+        assert_eq!(infos[1].span.value, Some(2..3));
     }
 
     #[test]
@@ -429,22 +426,22 @@ key2:4;
 
         // 只有第一次出现的 key1 和 key2 保留为配置, 其余变为注释
         assert_eq!(deduped.len(), 4);
-        assert!(deduped[0].is_config());
-        assert_eq!(deduped[0].name, "key1");
-        assert_eq!(deduped[0].value, "1");
+        assert!(deduped[0].entry.is_config());
+        assert_eq!(deduped[0].entry.name, "key1");
+        assert_eq!(deduped[0].entry.value, "1");
 
-        assert!(deduped[1].is_config());
-        assert_eq!(deduped[1].name, "key2");
-        assert_eq!(deduped[1].value, "2");
+        assert!(deduped[1].entry.is_config());
+        assert_eq!(deduped[1].entry.name, "key2");
+        assert_eq!(deduped[1].entry.value, "2");
 
         // 重复项变成注释
-        assert!(deduped[2].is_comment());
-        assert_eq!(deduped[2].comment, "[duplicate] key1:3;");
-        assert!(deduped[3].is_comment());
-        assert_eq!(deduped[3].comment, "[duplicate] key2:4;");
+        assert!(deduped[2].entry.is_comment());
+        assert_eq!(deduped[2].entry.comment, "[duplicate] key1:3;");
+        assert!(deduped[3].entry.is_comment());
+        assert_eq!(deduped[3].entry.comment, "[duplicate] key2:4;");
 
         // 原配置不受影响
-        assert!(config[2].is_config());
+        assert!(config[2].entry.is_config());
     }
 
     #[test]
@@ -453,11 +450,11 @@ key2:4;
         let input = format!("key1:1;\n{duplicate_line}");
         let deduped = Config::from_str(&input).dedup();
 
-        let (entry, span) = deduped.iter().nth(1).unwrap();
-        assert_eq!(entry.comment, "[duplicate] key1:2;");
-        assert!(span.name.is_empty());
-        assert_eq!(span.value, None);
-        let comment = span.comment.as_ref().unwrap();
+        let info = &deduped[1];
+        assert_eq!(info.entry.comment, "[duplicate] key1:2;");
+        assert!(info.span.name.is_empty());
+        assert_eq!(info.span.value, None);
+        let comment = info.span.comment.as_ref().unwrap();
         assert_eq!(&duplicate_line[comment.clone()], "key1:2;");
     }
 
@@ -475,11 +472,11 @@ key2:2;
 
         // 连续空行只保留一个
         assert_eq!(deduped.len(), 5);
-        assert!(deduped[0].is_config());
-        assert!(deduped[1].is_empty());
-        assert!(deduped[2].is_comment());
-        assert!(deduped[3].is_empty());
-        assert!(deduped[4].is_config());
+        assert!(deduped[0].entry.is_config());
+        assert!(deduped[1].entry.is_empty());
+        assert!(deduped[2].entry.is_comment());
+        assert!(deduped[3].entry.is_empty());
+        assert!(deduped[4].entry.is_config());
     }
 
     #[test]
@@ -489,9 +486,9 @@ key2:2;
 
         // 前导空行被移除, 尾随空行只保留一个
         assert_eq!(deduped.len(), 2);
-        assert!(deduped[0].is_config());
-        assert_eq!(deduped[0].value, "value");
-        assert!(deduped[1].is_empty());
+        assert!(deduped[0].entry.is_config());
+        assert_eq!(deduped[0].entry.value, "value");
+        assert!(deduped[1].entry.is_empty());
     }
 
     #[test]
@@ -500,7 +497,7 @@ key2:2;
         let deduped = config.dedup();
         let names: Vec<_> = deduped
             .iter()
-            .map(|(entry, _)| entry.name.as_str())
+            .map(|info| info.entry.name.as_str())
             .collect();
         assert_eq!(names, vec!["z", "a", "m"]);
     }
@@ -525,17 +522,31 @@ key2:value2;
 ";
         let config = Config::from_str(input);
         let reparsed = Config::from_str(&config.to_string());
-        assert_eq!(reparsed.entries(), config.entries());
+        let entries = |config: &Config| {
+            config
+                .iter()
+                .map(|info| info.entry.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(entries(&reparsed), entries(&config));
     }
 
     #[cfg(feature = "serde")]
     #[test]
-    fn config_serializes_entries_only() {
+    fn config_serializes_bundled_infos() {
         let config = Config::from_str("key:value; comment");
         let json = serde_json::to_value(&config).unwrap();
         assert_eq!(
             json,
-            serde_json::json!([{ "name": "key", "value": "value", "comment": "comment" }])
+            serde_json::json!([{
+                "content": "key:value; comment",
+                "entry": { "name": "key", "value": "value", "comment": "comment" },
+                "span": {
+                    "name": { "start": 0, "end": 3 },
+                    "value": { "start": 4, "end": 9 },
+                    "comment": { "start": 11, "end": 18 },
+                },
+            }])
         );
     }
 }

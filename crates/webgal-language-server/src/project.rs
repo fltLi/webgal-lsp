@@ -6,7 +6,10 @@ use std::sync::{
 use anyhow::anyhow;
 use path_tree::join;
 use tokio::{runtime::Handle, task::spawn_blocking};
-use webgal_language_core::resource::{RESOURCE_ROOTS, ResourceKind};
+use webgal_language_core::{
+    config::Config,
+    resource::{RESOURCE_ROOTS, ResourceKind},
+};
 
 pub use fs::*;
 pub use initialize::*;
@@ -36,7 +39,7 @@ pub async fn load_project<F: FileSystem + Send + Sync + 'static>(
     // 读取配置
     let config_path = join(&root, "config.txt");
     let config = match fs.read_to_string(&config_path).await {
-        Ok(content) => ConfigInfo::parse(&content),
+        Ok(content) => Config::from_str(&content),
         Err(error) => {
             errors.push(
                 Error {

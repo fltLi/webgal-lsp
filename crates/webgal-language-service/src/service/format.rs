@@ -9,10 +9,9 @@ pub fn format_capability() -> OneOf<bool, DocumentFormattingOptions> {
 /// 配置文件格式化
 pub fn format_config(config: &Config) -> Vec<TextEdit> {
     config
-        .entries()
         .iter()
         .enumerate()
-        .map(|(line, entry)| TextEdit {
+        .map(|(line, info)| TextEdit {
             range: Range {
                 start: Position {
                     line: line as u32,
@@ -20,10 +19,10 @@ pub fn format_config(config: &Config) -> Vec<TextEdit> {
                 },
                 end: Position {
                     line: line as u32,
-                    character: u32::MAX, // 设为行尾
+                    character: info.content.len() as u32,
                 },
             },
-            new_text: entry.to_string(),
+            new_text: info.entry.to_string(),
         })
         .collect()
 }

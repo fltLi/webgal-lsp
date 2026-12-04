@@ -4,10 +4,9 @@
 //! WebGAL 高亮 (前端不重复实现任何高亮规则)。
 
 use lsp_types::{Position, Range, SemanticToken};
-use webgal_language_core::sentence::Scene;
+use webgal_language_core::{config::Config, sentence::Scene};
 use webgal_language_service::{
     encode::{highlights_utf8_to_utf16, range_utf16_to_utf8},
-    project::ConfigInfo,
     service::{
         highlight, highlight_config as highlight_config_tokens, highlight_config_range,
         highlight_range, token_types,
@@ -73,8 +72,8 @@ pub fn highlight_scene(
 /// 渲染整篇配置文本的高亮, 返回格式同 [`highlight_scene_all`].
 #[tauri::command]
 pub fn highlight_config_all(text: String) -> Vec<u32> {
-    let config = ConfigInfo::parse(text.as_str());
-    let mut tokens = highlight_config_tokens(config.config());
+    let config = Config::from_str(text.as_str());
+    let mut tokens = highlight_config_tokens(&config);
     highlights_utf8_to_utf16(&config, &mut tokens);
 
     flatten(tokens)
@@ -89,7 +88,7 @@ pub fn highlight_config(
     end_line: u32,
     end_character: u32,
 ) -> Vec<u32> {
-    let config = ConfigInfo::parse(text.as_str());
+    let config = Config::from_str(text.as_str());
     let span = range_utf16_to_utf8(
         &config,
         Range {
@@ -103,7 +102,7 @@ pub fn highlight_config(
             },
         },
     );
-    let mut tokens = highlight_config_range(config.config(), span);
+    let mut tokens = highlight_config_range(&config, span);
     highlights_utf8_to_utf16(&config, &mut tokens);
 
     flatten(tokens)

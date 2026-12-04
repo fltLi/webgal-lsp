@@ -36,8 +36,8 @@ pub struct GameConfig {
 impl GameConfig {
     fn from_config(config: &Config) -> Self {
         let mut values = BTreeMap::new();
-        for (entry, _) in config.iter().filter(|(entry, _)| entry.is_config()) {
-            values.insert(entry.name.clone(), entry.value.clone());
+        for info in config.iter().filter(|info| info.entry.is_config()) {
+            values.insert(info.entry.name.clone(), info.entry.value.clone());
         }
         Self {
             title: values.get("Game_name").cloned(),

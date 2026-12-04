@@ -14,12 +14,11 @@ pub fn document_capability() -> HoverProviderCapability {
 
 /// 配置文件悬浮文档
 pub fn document_config(config: &Config, position: Position) -> Option<Hover> {
-    let entry = config.entries().get(position.line as usize)?;
-    let span = config.spans().get(position.line as usize)?;
-    if !span.name.contains(&(position.character as usize)) {
+    let info = config.get(position.line as usize)?;
+    if !info.span.name.contains(&(position.character as usize)) {
         return None;
     }
-    document_config_entry(&entry.name).map(|document| Hover {
+    document_config_entry(&info.entry.name).map(|document| Hover {
         contents: HoverContents::Markup(document.to_markdown()),
         range: None, // TODO: 设置区间
     })
