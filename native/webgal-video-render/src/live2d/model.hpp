@@ -99,11 +99,13 @@ class Model {
     Model& operator=(const Model&) = delete;
 
     bool load(const CoreApi& api, const std::filesystem::path& model3, std::string& error);
+    /// 应用 motion / expression / 眨眼 / 呼吸 / 物理; `mouth` 有值时在物理之后写入
+    /// `ParamMouthOpenY`, 无值时把嘴部留给 motion 与 expression。
     bool apply_pose_blend(const CoreApi& api, const std::optional<std::string>& previous_expression,
                           const std::optional<std::string>& expression,
                           const std::optional<std::string>& motion, float time, float blend,
-                          float mouth, const Blink& blink, const Focus& focus, float absolute_time,
-                          std::string& error);
+                          const std::optional<float>& mouth, const Blink& blink, const Focus& focus,
+                          float absolute_time, std::string& error);
     bool has_expression(const std::string& name) const;
     bool has_motion(const std::string& name) const;
     /// exp3.json 的淡入时长 (秒); 未定义时返回 -1。

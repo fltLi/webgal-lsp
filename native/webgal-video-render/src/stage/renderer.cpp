@@ -40,7 +40,9 @@
 #include "common/vulkan_loader.hpp"
 #include "live2d/core_loader.hpp"
 #include "live2d/layout.hpp"
+#include "live2d/lip_sync.hpp"
 #include "live2d/model.hpp"
+#include "media/audio.hpp"
 #include "media/image.hpp"
 #include "media/preview.hpp"
 #include "media/video.hpp"
@@ -1379,6 +1381,13 @@ class Renderer {
                            const job::TextSegment* active_text, std::uint64_t t_us,
                            std::vector<Vertex>& vertices, std::vector<std::uint32_t>& indices,
                            std::vector<MeshDraw>& draws, std::string& error);
+    /// 语音路径 → 开口包络; 首次用到时解码, 失败时返回 nullptr 并写入 `error`。
+    const live2d::LipSyncEnvelope* vocal_envelope(const job::Plan& plan, const std::string& path,
+                                                  std::string& error);
+    /// 计算 `figure_id` 在 `t_us` 的口型; 不说话或交还给 motion 时 `mouth` 为空。
+    bool lip_sync_mouth(const job::Plan& plan, const job::TextSegment& text,
+                        const std::string& figure_id, std::uint64_t t_us,
+                        std::optional<float>& mouth, std::string& error);
     bool upload_image(const std::filesystem::path& path, GpuImage& gpu, std::string& error);
     void destroy_image(GpuImage& image);
 
@@ -1605,6 +1614,10 @@ class Renderer {
     std::map<std::string, CachedImage> images_;
     std::map<std::string, CachedImage> live2d_textures_;
     std::map<std::string, std::unique_ptr<live2d::Model>> live2d_models_;
+    /// 按开始时间排序的语音事件; 指向 `plan.audio` 里的元素, 计划在导出期间不变。
+    std::vector<const job::AudioEvent*> vocal_events_;
+    /// 语音路径 → 开口包络; 和贴图一样在 `release_assets()` 里整批失效。
+    std::map<std::string, live2d::LipSyncEnvelope> vocal_envelopes_;
     std::map<std::string, CachedDecoder> video_decoders_;
     std::uint64_t image_bytes_ = 0;
     std::uint64_t live2d_bytes_ = 0;
@@ -1706,6 +1719,8 @@ void Renderer::release_assets() {
     }
     live2d_textures_.clear();
     live2d_models_.clear();
+    vocal_events_.clear();
+    vocal_envelopes_.clear();
     video_decoders_.clear();
     image_bytes_ = 0;
     live2d_bytes_ = 0;
@@ -1823,6 +1838,15 @@ bool Renderer::prepare(const job::Plan& plan, const run::Context& context, std::
     }
     std::sort(sorted_tracks_.begin(), sorted_tracks_.end(),
               [](const auto* left, const auto* right) { return left->z_index < right->z_index; });
+    vocal_events_.clear();
+    for (const auto& event : plan.audio) {
+        if (event.kind == job::AudioKind::Vocal) {
+            vocal_events_.push_back(&event);
+        }
+    }
+    std::stable_sort(
+        vocal_events_.begin(), vocal_events_.end(),
+        [](const auto* left, const auto* right) { return left->start_us < right->start_us; });
     const std::filesystem::path project_root = from_utf8(plan.project_root);
     load_ui_style(project_root, static_cast<float>(plan.stage_w), ui_style_);
     disable_filters_ = plan.disable_filters;
@@ -4075,6 +4099,77 @@ bool Renderer::ensure_live2d_model(const job::Plan& plan, const std::string& ass
     return true;
 }
 
+const live2d::LipSyncEnvelope*
+Renderer::vocal_envelope(const job::Plan& plan, const std::string& path, std::string& error) {
+    if (const auto found = vocal_envelopes_.find(path); found != vocal_envelopes_.end()) {
+        return &found->second;
+    }
+    std::filesystem::path resolved = from_utf8(path);
+    if (resolved.is_relative()) {
+        resolved = from_utf8(plan.project_root) / "game" / resolved;
+    }
+    media::AudioClip clip;
+    if (!media::load_audio(resolved, clip, error)) {
+        return nullptr;
+    }
+    remember_asset(resolved);
+    const auto [inserted, _] = vocal_envelopes_.emplace(path, live2d::build_vocal_envelope(clip));
+    return &inserted->second;
+}
+
+bool Renderer::lip_sync_mouth(const job::Plan& plan, const job::TextSegment& text,
+                              const std::string& figure_id, std::uint64_t t_us,
+                              std::optional<float>& mouth, std::string& error) {
+    mouth.reset();
+    if (!text.figure.has_value() || *text.figure != figure_id || t_us < text.start_us) {
+        return true;
+    }
+    const std::uint64_t text_end = std::max(text.start_us, text.end_us);
+    const auto first = std::lower_bound(
+        vocal_events_.begin(), vocal_events_.end(), text.start_us,
+        [](const job::AudioEvent* event, std::uint64_t value) { return event->start_us < value; });
+    bool has_vocal = false;
+    for (auto current = first; current != vocal_events_.end() && (*current)->start_us <= text_end;
+         ++current) {
+        const job::AudioEvent& event = **current;
+        has_vocal = true;
+        if (t_us < event.start_us) {
+            continue;
+        }
+        const auto* envelope = vocal_envelope(plan, event.path, error);
+        if (envelope == nullptr) {
+            return false;
+        }
+        const std::uint64_t elapsed = t_us - event.start_us;
+        if (elapsed < envelope->duration_us) {
+            mouth = envelope->value_at(elapsed);
+            return true;
+        }
+    }
+    if (has_vocal) {
+        // 语音间隙与语音结束后把嘴部交还给 motion / expression, 不强行写 0。
+        return true;
+    }
+    std::uint64_t chars = 0;
+    for (const auto& line : text.lines) {
+        chars += line.chars.size();
+    }
+    const std::uint64_t reveal_us =
+        static_cast<std::uint64_t>(text.reveal_ms_per_char) * 1000ULL * chars;
+    // 与 Rust `say_ms` 的文字时长同口径: 每字间隔 × 字数 + 文字动画的一半。
+    const std::uint64_t speech_us = reveal_us + (static_cast<std::uint64_t>(text.fade_ms) * 500ULL);
+    if (speech_us == 0) {
+        return true;
+    }
+    const std::uint64_t speech_end = text.start_us + speech_us;
+    if (t_us >= speech_end) {
+        // 文字已经显示完, 自动播放等待期间不再驱动口型。
+        return true;
+    }
+    mouth = live2d::simulated_mouth(text.start_us, speech_end, t_us);
+    return true;
+}
+
 MaskSurface* Renderer::ensure_mask_surface(const std::string& asset, const std::string& figure_id,
                                            int index, std::string& error) {
     const std::string key = asset + "|" + figure_id + "|" + std::to_string(index);
@@ -4163,12 +4258,11 @@ bool Renderer::build_live2d_mesh(const job::Plan& plan, const job::FigureKey& ke
     }
     local_model = micros(model_started, std::chrono::steady_clock::now());
     const std::size_t layer = mesh_layer_counter_++;
-    float mouth = 0.0F;
-    if (active_text != nullptr && active_text->figure.has_value() &&
-        *active_text->figure == figure_id) {
-        const float elapsed = static_cast<float>(t_us - active_text->start_us) / 1000000.0F;
-        const float phase = std::fmod(elapsed, 0.30F) / 0.30F;
-        mouth = std::sin(phase * 3.14159265F);
+    std::optional<float> mouth;
+    if (active_text != nullptr) {
+        if (!lip_sync_mouth(plan, *active_text, figure_id, t_us, mouth, error)) {
+            return false;
+        }
     }
     std::optional<std::string> current_motion = key.motion;
     std::optional<std::string> current_expression = key.expression;
@@ -5422,12 +5516,11 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
     const job::TextSegment* active_text = nullptr;
     // 屏幕特效要插在背景与立绘之间 (引擎的层序: 背景 0 < 背景粒子 1 < 立绘 2 < 前景粒子 3)。
     background_item_count_ = items.size();
-    if (plan.ui_enabled) {
-        for (const auto& segment : plan.texts) {
-            if (t_us >= segment.start_us && (segment.end_us == 0 || t_us <= segment.end_us)) {
-                active_text = &segment;
-                break;
-            }
+    // 口型不跟 UI 开关绑定; 是否画文本由下面的绘制分支判断。
+    for (const auto& segment : plan.texts) {
+        if (t_us >= segment.start_us && (segment.end_us == 0 || t_us <= segment.end_us)) {
+            active_text = &segment;
+            break;
         }
     }
 
@@ -5576,7 +5669,7 @@ bool Renderer::submit_frame(const job::Plan& plan, std::uint64_t t_us, std::stri
     const std::size_t scene_item_count = items.size();
 
     const auto text_started = std::chrono::steady_clock::now();
-    if (active_text != nullptr && !intro_covers_stage) {
+    if (plan.ui_enabled && active_text != nullptr && !intro_covers_stage) {
         const std::uint64_t elapsed =
             t_us >= active_text->start_us ? t_us - active_text->start_us : 0;
         const std::size_t all = std::numeric_limits<std::size_t>::max();

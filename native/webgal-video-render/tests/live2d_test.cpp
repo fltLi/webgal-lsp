@@ -6,6 +6,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -15,8 +16,10 @@
 
 #include "live2d/core_loader.hpp"
 #include "live2d/layout.hpp"
+#include "live2d/lip_sync.hpp"
 #include "live2d/model.hpp"
 #include "live2d/physics.hpp"
+#include "media/audio.hpp"
 
 TEST_CASE("missing Live2D Core reports a load error") {
     webgal::live2d::CoreApi api;
@@ -173,4 +176,63 @@ TEST_CASE("M_3_1_0 live2d vertical placement matches the engine") {
     // 屏幕里正 position.y 向下移动, 距底部的坐标随之减小。
     const float moved = webgal::live2d::figure_center_bottom(stage, canvas, 0.15F, 300.0F);
     REQUIRE(std::fabs((tall - moved) - 75.0F) < 1.0e-3F);
+}
+
+TEST_CASE("simulated mouth follows a deterministic cycle") {
+    using Catch::Approx;
+    constexpr std::uint64_t start = 1000000ULL;
+    constexpr std::uint64_t end = start + 2000000ULL;
+
+    REQUIRE(webgal::live2d::simulated_mouth(start, end, start) == Approx(0.0F));
+    REQUIRE(webgal::live2d::simulated_mouth(start, end, end) == Approx(0.0F));
+    // 最后一个周期被压缩到语音窗口末尾, 结束前开口值已经贴近 0。
+    REQUIRE(webgal::live2d::simulated_mouth(start, end, end - 1) < 0.02F);
+
+    float peak = 0.0F;
+    for (std::uint64_t t = start; t < end; t += 10000ULL) {
+        peak = std::max(peak, webgal::live2d::simulated_mouth(start, end, t));
+    }
+    REQUIRE(peak > 0.95F);
+
+    // 同一时刻的结果只由时间决定, 重复导出不会抖动。
+    REQUIRE(webgal::live2d::simulated_mouth(start, end, start + 123456ULL) ==
+            webgal::live2d::simulated_mouth(start, end, start + 123456ULL));
+    REQUIRE(webgal::live2d::simulated_mouth(start, start, start) == Approx(0.0F));
+}
+
+TEST_CASE("lip sync envelope interpolates and releases") {
+    using Catch::Approx;
+    webgal::live2d::LipSyncEnvelope envelope;
+    envelope.duration_us = 320000ULL;
+    envelope.values.assign(20, 1.0F);
+
+    REQUIRE(envelope.value_at(0) == Approx(1.0F));
+    REQUIRE(envelope.value_at(16000ULL) == Approx(1.0F));
+    // 最后 80ms 线性释放到 0。
+    REQUIRE(envelope.value_at(280000ULL) == Approx(0.5F));
+    REQUIRE(envelope.value_at(300000ULL) == Approx(0.25F));
+    REQUIRE(envelope.value_at(320000ULL) == Approx(0.0F));
+    REQUIRE(envelope.value_at(400000ULL) == Approx(0.0F));
+}
+
+TEST_CASE("vocal envelope follows PCM energy") {
+    using Catch::Approx;
+    webgal::media::AudioClip clip;
+    clip.sample_rate = 16000;
+    clip.channels = 1;
+    clip.frames = 16000;
+    clip.samples.assign(static_cast<std::size_t>(clip.frames), 0.0F);
+    // 前半秒静音, 后半秒 440Hz 正弦, 振幅 0.5。
+    for (std::uint64_t frame = clip.frames / 2; frame < clip.frames; ++frame) {
+        clip.samples[static_cast<std::size_t>(frame)] =
+            0.5F * std::sin(6.28318530717958647692F * 440.0F * static_cast<float>(frame) /
+                            static_cast<float>(clip.sample_rate));
+    }
+
+    const auto envelope = webgal::live2d::build_vocal_envelope(clip);
+    REQUIRE(envelope.duration_us == 1000000ULL);
+    REQUIRE(envelope.value_at(0) == Approx(0.0F));
+    REQUIRE(envelope.value_at(200000ULL) == Approx(0.0F));
+    REQUIRE(envelope.value_at(750000ULL) > 0.2F);
+    REQUIRE(envelope.value_at(1000000ULL) == Approx(0.0F));
 }

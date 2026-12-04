@@ -92,6 +92,7 @@ add_library(webgal-video-render STATIC
     src/common/log.cpp
     src/common/vulkan_loader.cpp
     src/live2d/core_loader.cpp
+    src/live2d/lip_sync.cpp
     src/live2d/model.cpp
     src/live2d/physics.cpp
     src/media/audio.cpp

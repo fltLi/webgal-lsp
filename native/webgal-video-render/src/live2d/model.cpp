@@ -756,8 +756,8 @@ bool Model::apply_pose_blend(const CoreApi& api,
                              const std::optional<std::string>& previous_expression,
                              const std::optional<std::string>& expression,
                              const std::optional<std::string>& motion, float time, float blend,
-                             float mouth, const Blink& blink, const Focus& focus,
-                             float absolute_time, std::string& error) {
+                             const std::optional<float>& mouth, const Blink& blink,
+                             const Focus& focus, float absolute_time, std::string& error) {
     error.clear();
     const int count = parameter_count_;
     if (!apply_motion(motion, time, error)) {
@@ -814,8 +814,10 @@ bool Model::apply_pose_blend(const CoreApi& api,
                       parameter_defaults_, parameter_count_, physics_delta(absolute_time));
     // WebGAL 的 lip-sync 挂在 `beforeModelUpdate` 上, 在物理之后写入; 这里保持
     // 同样的顺序, 同时保证表情里的 `ParamMouthOpenY` (常见为 Multiply 0) 不会
-    // 把正在说话的嘴型压回去。
-    set_parameter("ParamMouthOpenY", mouth);
+    // 把正在说话的嘴型压回去。没有口型时不要写 0, 否则会盖掉 motion / expression。
+    if (mouth.has_value()) {
+        set_parameter("ParamMouthOpenY", *mouth);
+    }
     api.reset_drawable_dynamic_flags(model_);
     api.update_model(model_);
     update_drawables(api);
