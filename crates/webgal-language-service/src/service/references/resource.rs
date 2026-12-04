@@ -12,7 +12,10 @@
 use derive_more::{Deref, Into, IntoIterator};
 use lsp_types::*;
 use path_tree::{canonicalize, join, name_of};
-use webgal_language_core::resource::{FigureKind, ResourceKind};
+use webgal_language_core::{
+    config::Config,
+    resource::{FigureKind, ResourceKind},
+};
 
 use crate::{
     project::Project,
@@ -74,7 +77,68 @@ pub fn document_links(scene_path: &str, project: &Project) -> Option<DocumentLin
     Some(DocumentLinkList(links))
 }
 
+/// 收集配置中出现的资源链接
+///
+/// # Behavior
+/// * 只勾画已知的资源型配置项 (见 [`CONFIG_RESOURCE_KEYS`]), 且资源须真实存在;
+/// * `|` 分隔的多个资源各自生成链接, 区间只包含资源名;
+/// * 区间为 UTF-8 字节偏移, 由调用方换算为 UTF-16 列号.
+pub fn document_links_config(config: &Config, project: &Project) -> DocumentLinkList {
+    let mut links = Vec::new();
+
+    for (line, info) in config.iter().enumerate() {
+        let Some(kind) = config_resource_kind(&info.entry.name) else {
+            continue;
+        };
+        let Some(value_span) = &info.span.value else {
+            continue;
+        };
+
+        let mut offset = 0;
+        for part in info.entry.value.split('|') {
+            let name = part.trim();
+            if !name.is_empty()
+                && let Some(path) = resource_file(project, kind, name)
+            {
+                let start = value_span.start + offset + (part.len() - part.trim_start().len());
+                links.push((
+                    kind,
+                    path,
+                    Range {
+                        start: Position {
+                            line: line as u32,
+                            character: start as u32,
+                        },
+                        end: Position {
+                            line: line as u32,
+                            character: (start + name.len()) as u32,
+                        },
+                    },
+                ));
+            }
+            offset += part.len() + 1;
+        }
+    }
+
+    DocumentLinkList(links)
+}
+
 // -------- 资源解析 --------
+
+/// 配置项中指向资源的键及其资源类型
+const CONFIG_RESOURCE_KEYS: &[(&str, ResourceKind)] = &[
+    ("Game_Logo", ResourceKind::Background),
+    ("Title_bgm", ResourceKind::Bgm),
+    ("Title_img", ResourceKind::Background),
+];
+
+/// 配置项对应的资源类型
+fn config_resource_kind(name: &str) -> Option<ResourceKind> {
+    CONFIG_RESOURCE_KEYS
+        .iter()
+        .find(|(key, _)| *key == name)
+        .map(|(_, kind)| *kind)
+}
 
 /// 解析资源文件在项目内的路径
 ///
@@ -510,5 +574,109 @@ mod tests {
             Some("file:///game/background/bg.png")
         );
         assert_eq!(links[0].tooltip.as_deref(), Some("背景资源: bg.png"));
+    }
+
+    // -------- 配置 --------
+
+    fn config_project(config: &str, files: &[(&str, &str)]) -> Project {
+        let mut project = project(files);
+        project
+            .insert("config.txt", || Ok(config.to_string()))
+            .unwrap();
+        project
+    }
+
+    fn config_links(config: &str, files: &[(&str, &str)]) -> Vec<(ResourceKind, String, Range)> {
+        let project = config_project(config, files);
+        document_links_config(project.config(), &project)
+            .into_iter()
+            .collect()
+    }
+
+    #[test]
+    fn collects_config_resource_links() {
+        let config = "Title_img:a.png;\nTitle_bgm:theme.mp3;\nGame_Logo:logo.png;";
+        assert_eq!(
+            config_links(
+                config,
+                &[
+                    ("background/a.png", "[]"),
+                    ("bgm/theme.mp3", "[]"),
+                    ("background/logo.png", "[]"),
+                ]
+            ),
+            vec![
+                (
+                    ResourceKind::Background,
+                    "background/a.png".to_string(),
+                    scene_span(config, 0, "a.png")
+                ),
+                (
+                    ResourceKind::Bgm,
+                    "bgm/theme.mp3".to_string(),
+                    scene_span(config, 1, "theme.mp3")
+                ),
+                (
+                    ResourceKind::Background,
+                    "background/logo.png".to_string(),
+                    scene_span(config, 2, "logo.png")
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn collects_multiple_config_resources_in_one_value() {
+        let line = "Game_Logo: first.png | missing.png | second.png ;";
+        assert_eq!(
+            config_links(
+                line,
+                &[
+                    ("background/first.png", "[]"),
+                    ("background/second.png", "[]"),
+                ]
+            ),
+            vec![
+                (
+                    ResourceKind::Background,
+                    "background/first.png".to_string(),
+                    scene_span(line, 0, "first.png")
+                ),
+                (
+                    ResourceKind::Background,
+                    "background/second.png".to_string(),
+                    scene_span(line, 0, "second.png")
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn skips_missing_or_non_resource_config_values() {
+        let config = "\
+Game_name:demo;
+Title_img:missing.png;
+Title_bgm:;
+; Game_Logo:commented.png;
+";
+        assert_eq!(
+            config_links(config, &[("background/commented.png", "[]")]),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn converts_config_links_with_project_root() {
+        let line = "Title_img:logo.png;";
+        let project = config_project(line, &[("background/logo.png", "[]")]);
+        let links = document_links_config(project.config(), &project).to_links("file:///game");
+
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].range, scene_span(line, 0, "logo.png"));
+        assert_eq!(
+            links[0].target.as_ref().map(|target| target.as_str()),
+            Some("file:///game/background/logo.png")
+        );
+        assert_eq!(links[0].tooltip.as_deref(), Some("背景资源: logo.png"));
     }
 }

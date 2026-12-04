@@ -495,6 +495,27 @@ function registerFormattingProvider(languageId: string): void {
   });
 }
 
+function registerLinkProvider(languageId: string): void {
+  monaco.languages.registerLinkProvider(languageId, {
+    provideLinks: async (model) => {
+      const path = pathOfModel(model);
+      if (!path) return { links: [] };
+      try {
+        const links = await lspClient.documentLinks(path);
+        return {
+          links: (links ?? []).map((link) => ({
+            range: toMonacoRange(link.range),
+            url: link.target ? monaco.Uri.parse(link.target) : undefined,
+            tooltip: link.tooltip,
+          })),
+        };
+      } catch {
+        return { links: [] };
+      }
+    },
+  });
+}
+
 export function setupMonaco(): void {
   if (setupDone) return;
   setupDone = true;
@@ -640,26 +661,10 @@ export function setupMonaco(): void {
     },
   });
 
-  // 资源文档链接: 语句中指向项目内文件的资源路径 (由后端勾画, 缺失资源不生成链接)。
+  // 资源文档链接: 场景语句与 config.txt 中指向项目内文件的资源路径 (由后端勾画, 缺失资源不生成链接)。
   // 点击后的打开动作由 link-opener.ts 注册。
-  monaco.languages.registerLinkProvider(LANGUAGE_ID, {
-    provideLinks: async (model) => {
-      const path = pathOfModel(model);
-      if (!path) return { links: [] };
-      try {
-        const links = await lspClient.documentLinks(path);
-        return {
-          links: (links ?? []).map((link) => ({
-            range: toMonacoRange(link.range),
-            url: link.target ? monaco.Uri.parse(link.target) : undefined,
-            tooltip: link.tooltip,
-          })),
-        };
-      } catch {
-        return { links: [] };
-      }
-    },
-  });
+  registerLinkProvider(LANGUAGE_ID);
+  registerLinkProvider(CONFIG_LANGUAGE_ID);
 
   // 颜色色块: 语句中的颜色字面量 (如 `intro -fontColor=rgba(...)` 与 `[文字](style=color:#FF8800)`)
   // 由后端 `textDocument/documentColor` 勾画, 改写方案由 `textDocument/colorPresentation` 给出。

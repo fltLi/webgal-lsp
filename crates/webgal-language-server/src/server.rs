@@ -839,24 +839,35 @@ impl LanguageServer for Backend {
         };
 
         let links = spawn_blocking(move || {
-            // 校验路径
-            let (kind, scene_path) = ResourceKind::from_path(&resource_path);
-            if kind != ResourceKind::Scene {
-                debug!(project = %project_path, path = %resource_path, "Document links skipped: not a scene file");
-                return None;
-            }
-
+            let (kind, resource_path) = ResourceKind::from_path(&resource_path);
             let project = project.read().unwrap();
-            let Some(Node::Item(scene)) = project.resource().scene.get(scene_path) else {
-                debug!(project = %project_path, %scene_path, "Scene not found for document links");
-                return None;
-            };
 
-            // 收集资源链接
-            info!(project = %project_path, %scene_path, "Collecting document links");
-            let mut links = document_links(scene_path, &project)?.to_links(&project_path);
-            document_links_utf8_to_utf16(scene, &mut links);
-            Some(links)
+            match kind {
+                ResourceKind::Scene => {
+                    let Some(Node::Item(scene)) = project.resource().scene.get(resource_path) else {
+                        debug!(project = %project_path, %resource_path, "Scene not found for document links");
+                        return None;
+                    };
+                    info!(project = %project_path, %resource_path, "Collecting document links");
+                    let mut links = document_links(resource_path, &project)?.to_links(&project_path);
+                    document_links_utf8_to_utf16(scene, &mut links);
+                    Some(links)
+                }
+
+                ResourceKind::Config => {
+                    let config = project.config();
+                    info!(project = %project_path, "Collecting config document links");
+                    let mut links =
+                        document_links_config(config, &project).to_links(&project_path);
+                    document_links_utf8_to_utf16(config, &mut links);
+                    Some(links)
+                }
+
+                _ => {
+                    debug!(project = %project_path, path = %resource_path, "Document links: unsupported resource");
+                    None
+                }
+            }
         })
         .await
         .unwrap();

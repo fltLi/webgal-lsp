@@ -155,15 +155,15 @@ pub fn document_utf8_to_utf16(text: &impl TextLines, document: &mut Hover) {
     }
 }
 
-pub fn document_links_utf8_to_utf16(scene: &Scene, links: &mut [DocumentLink]) {
+pub fn document_links_utf8_to_utf16(text: &(impl TextLines + Sync), links: &mut [DocumentLink]) {
     links.par_iter_mut().for_each(|link| {
-        *link = document_link_utf8_to_utf16(scene, link.clone());
+        *link = document_link_utf8_to_utf16(text, link.clone());
     });
 }
 
-pub fn document_link_utf8_to_utf16(scene: &Scene, link: DocumentLink) -> DocumentLink {
+pub fn document_link_utf8_to_utf16(text: &impl TextLines, link: DocumentLink) -> DocumentLink {
     DocumentLink {
-        range: range_utf8_to_utf16(scene, link.range),
+        range: range_utf8_to_utf16(text, link.range),
         ..link
     }
 }
@@ -445,6 +445,31 @@ mod tests {
         assert_eq!(edits[0].range.start.character, 0);
         assert_eq!(edits[0].range.end.character, 19);
         assert_eq!(edits[0].new_text, "Game_name:夏影😀;");
+    }
+
+    #[test]
+    fn config_document_links_conversion_uses_utf16_columns() {
+        let config = Config::from_str("Title_img:封面.png;");
+        let mut links = vec![DocumentLink {
+            range: Range {
+                start: Position {
+                    line: 0,
+                    character: 10,
+                },
+                end: Position {
+                    line: 0,
+                    character: 20,
+                },
+            },
+            target: None,
+            tooltip: None,
+            data: None,
+        }];
+
+        document_links_utf8_to_utf16(&config, &mut links);
+
+        assert_eq!(links[0].range.start.character, 10);
+        assert_eq!(links[0].range.end.character, 16);
     }
 
     #[test]
