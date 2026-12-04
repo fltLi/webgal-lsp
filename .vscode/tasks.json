@@ -19,64 +19,6 @@
                 "$rustc"
             ]
         },
-        // -------- webgal-parse-playground --------
-        {
-            "label": "build:playground",
-            "type": "shell",
-            "command": "bun",
-            "args": [
-                "run",
-                "build:dev"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder}/packages/webgal-parse-playground"
-            },
-            "group": "build",
-            "problemMatcher": [
-                "$tsc"
-            ]
-        },
-        {
-            "label": "start:playground-server",
-            "type": "shell",
-            "command": "bun",
-            "args": [
-                "run",
-                "dev",
-                "--",
-                "--host",
-                "0.0.0.0"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder}/packages/webgal-parse-playground"
-            },
-            "isBackground": true,
-            "problemMatcher": [
-                {
-                    "owner": "vite",
-                    "pattern": {
-                        "regexp": "^.*(Local:|ready in).*$",
-                        "file": 1,
-                        "location": 2,
-                        "message": 0
-                    },
-                    "background": {
-                        "activeOnStart": true,
-                        "beginsPattern": ".*",
-                        "endsPattern": ".*(Local:|ready in).*$"
-                    }
-                }
-            ]
-        },
-        {
-            "label": "launch:playground",
-            "dependsOn": [
-                "build:playground",
-                "start:playground-server"
-            ],
-            "dependsOrder": "sequence",
-            "problemMatcher": []
-        },
         // -------- webgal-vscode-extension --------
         {
             "label": "build:extension",

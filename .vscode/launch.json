@@ -2,20 +2,6 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Launch Parse Playground",
-            "type": "msedge",
-            "request": "launch",
-            "url": "http://localhost:5173",
-            "webRoot": "${workspaceFolder}/packages/webgal-parse-playground",
-            "preLaunchTask": "launch:playground",
-            "runtimeArgs": [
-                "--disable-web-security"
-            ],
-            "sourceMapPathOverrides": {
-                "webpack:///./*": "${webRoot}/*"
-            }
-        },
-        {
             "name": "Launch VSCode Extension",
             "type": "extensionHost",
             "request": "launch",

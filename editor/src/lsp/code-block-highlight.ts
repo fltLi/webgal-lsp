@@ -10,8 +10,7 @@
 // tokenizer"给代码块着色, 它不会自己把 LSP 的 semantic tokens 用到代码块上。而 WebGAL 的
 // 高亮规则在仓库里只有后端一份 (语言服务), 前端不重复实现 —— 这里只做转译:
 //
-//   1. 从 markdown 里找出 ```webgal 代码块, 交给后端高亮 (Ink: `highlight_scene_all` 命令;
-//      Playground: wasm 的 `Scene::highlight`);
+//   1. 从 markdown 里找出 ```webgal 代码块, 交给后端高亮 (Ink: `highlight_scene_all` 命令);
 //   2. 把后端返回的 LSP `SemanticTokens.data` 按行拆开缓存;
 //   3. 注册一个只读缓存的 `TokensProvider`, 供 Monaco 渲染代码块时同步取用。
 //

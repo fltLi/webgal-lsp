@@ -39,7 +39,7 @@
 | `crates/webgal-sentence-macro` | 由语句属性派生 `Display` / `FromPrimary` / `SentenceExt` |
 | `crates/expression` | 变量表达式求值 |
 | `crates/webgal-simulate` | 逻辑模拟与逻辑诊断 |
-| `crates/webgal-language-service` | 补全 / 悬浮 / 高亮 / 重命名等能力，含 wasm 封装 |
+| `crates/webgal-language-service` | 补全 / 悬浮 / 高亮 / 重命名等能力 |
 | `crates/webgal-language-server` | stdio 与 WebSocket 服务器、项目初始化 |
 | `crates/webgal-snapshot` | 快照打包 CLI |
 | `crates/webgal-video-export` | 视频导出：读工程 → 编译时间线 → 计划 → 渲染 / 探测时长 |
@@ -47,7 +47,6 @@
 | `native/webgal-video-render` | C++ Vulkan 离屏渲染器（静态库），shader 与素材在构建期内嵌 |
 | `editor/` | Ink 编辑器前端（SvelteKit，`adapter-static` 输出 `dist/`） |
 | `editor/src-tauri/` | Ink 后端（crate `webgal-ink`），Tauri command 与本地服务 |
-| `packages/webgal-parse-playground` | 浏览器端 wasm 演练场 |
 | `packages/webgal-vscode-extension` | VS Code 语言客户端 |
 | `packages/webgal-novel-preprocess` | 小说文本预处理（纯逻辑库） |
 | `scripts/` | 仓库级 Python 脚本（源码构成普查等） |
@@ -87,17 +86,16 @@
 
 ```bash
 bun run install:all            # editor + novel-preprocess + vscode-extension
-bun run install:playground     # 需先 bun run build:wasm (file: 依赖 wasm 产物)
 
-bun run check                  # TS 四模块 + Python 快检，不含 wasm 与 build（日常用这个）
-bun run check:full             # check + build:wasm + 各模块 build + rust fmt/clippy/test
+bun run check                  # TS 三模块 + Python 快检，不含 build（日常用这个）
+bun run check:full             # check + 各模块 build + rust fmt/clippy/test
 
 bun run format / format-check  # TS + Python 格式化 / 校验
-bun run lint                   # 四个 TS 模块的 ESLint（含两个类名护栏）
-bun run type-check             # 四个 TS 模块 + pyright
+bun run lint                   # 三个 TS 模块的 ESLint（含两个类名护栏）
+bun run type-check             # 三个 TS 模块 + pyright
 bun run test                   # editor 与 novel-preprocess 的 vitest
 bun run format:py / type-check:py    # 只跑 Python 那一半
-bun run build:wasm / build:web
+bun run build:web
 ```
 
 单个模块：`bun run --cwd <editor|packages/xxx> <script>`；每个子模块都有 `check`
@@ -117,7 +115,6 @@ cargo check -p webgal-ink --no-default-features    # 不编 C++（stub 路径）
 cargo test -p webgal-video-export                  # Windows 上会一并编译渲染器
 cargo test -p webgal-video-export --test render_export -- --nocapture   # 真实 GPU 导出，
                                                    # WEBGAL_RENDER_GPU_* 见该文件头注释
-cargo check -p webgal-language-service --features simulate-diagnose --target wasm32-unknown-unknown
 ```
 
 **不要用 `cargo build/test --workspace` 验证编辑器**：`webgal-ink` 缺 `editor/dist` 或系统依赖时会拖垮
@@ -128,32 +125,30 @@ cargo check -p webgal-language-service --features simulate-diagnose --target was
 1. **语句类型只有一个来源**：`crates/webgal-language-core/src/sentence/statement.rs` 的
    `#[sentence(...)]` 属性，派生宏据此生成 `Display` / `FromPrimary` / `SentenceExt`。
    加语句改属性，不要手写解析。
-2. **新增语言能力四处落点**：`webgal-language-service/src/service/*.rs` 实现 →
-   `webgal-language-server/src/server.rs` 能力位与开关 → `webgal-language-service/src/wasm.rs` 封装 →
-   消费方（`editor/src/lsp/` 或 playground），并同步 README 的能力清单。
-3. **`wasm.rs` 是 clippy 的盲区**（只随 wasm32 编译，宿主目标查不到）：改它至少跑一次
-   `cargo check --target wasm32-unknown-unknown`，且不新增告警。
-4. **C ABI 版本**：改 `native/webgal-video-render/include/webgal-video-render.h` 的字段、参数或枚举，
+2. **新增语言能力三处落点**：`webgal-language-service/src/service/*.rs` 实现 →
+   `webgal-language-server/src/server.rs` 能力位与开关 → 消费方（`editor/src/lsp/`），
+   并同步 README 的能力清单。
+3. **C ABI 版本**：改 `native/webgal-video-render/include/webgal-video-render.h` 的字段、参数或枚举，
    `WEBGAL_ABI_VERSION` 与 `webgal-video-render-sys` 的 `EXPECTED_ABI_VERSION` 必须同时 +1（两侧都在
    建计划与渲染前校验）。
-5. **Vulkan 延迟加载**：`/DELAYLOAD` 只能写在**最终链接**（CMake 的 INTERFACE 选项 + 三个 Rust
+4. **Vulkan 延迟加载**：`/DELAYLOAD` 只能写在**最终链接**（CMake 的 INTERFACE 选项 + 三个 Rust
    `build.rs`：render-sys / export / src-tauri），`#pragma comment(linker, …)` 不生效。
-6. **Tauri 前端包与 crate 必须同主次版本**：`tauri build` 会校验，不一致直接退出。
+5. **Tauri 前端包与 crate 必须同主次版本**：`tauri build` 会校验，不一致直接退出。
    `editor/package.json` 里 `@tauri-apps/*` 写精确版本，升级时两边一起动。
-7. **`tower` / `tower-http` / `tower-lsp` / `lsp-types` 在根 `Cargo.toml` 精确锁定**：编辑器后端与语言
+6. **`tower` / `tower-http` / `tower-lsp` / `lsp-types` 在根 `Cargo.toml` 精确锁定**：编辑器后端与语言
    服务器在同一进程里共享 `lsp-types`，升级必须同时对齐并跑通编辑器编译。
-8. **新增 Tauri command 三处同改**：`src-tauri/src/service/*.rs` 的 `#[tauri::command]` →
+7. **新增 Tauri command 三处同改**：`src-tauri/src/service/*.rs` 的 `#[tauri::command]` →
    `lib.rs` 的 `generate_handler![...]` → 前端 `src/commands/*.ts` 封装（组件不直接 `invoke`）。
    调用新的系统能力要确认 `capabilities/default.json` 已放行。
-9. **样式作用域**：组件不带 `<style>` 块，类名统一写在 `editor/src/styles.css`；`editor/scripts/` 的两个
+8. **样式作用域**：组件不带 `<style>` 块，类名统一写在 `editor/src/styles.css`；`editor/scripts/` 的两个
    类名护栏已接进 `lint`，其中 `check-dynamic-classes.mjs` 覆盖运行期拼出来的类名。
-10. **新增或移动 Python 脚本**要落在 `pyproject.toml` 的 `[tool.pyright] include` 里，否则静态检查
-    看不见它。
-11. **增删语言、扩展名或模块目录**时同步 `scripts/source-composition.py` 里的清单（语言表、扩展名表、
+9. **新增或移动 Python 脚本**要落在 `pyproject.toml` 的 `[tool.pyright] include` 里，否则静态检查
+   看不见它。
+10. **增删语言、扩展名或模块目录**时同步 `scripts/source-composition.py` 里的清单（语言表、扩展名表、
     配色、模块分组）。漏改不会有任何检查变红，只会让源码画像悄悄失真。
-12. **测试写成纯逻辑**：不依赖 Tauri / Monaco / window，Svelte 侧只测 `.svelte.ts` 与纯函数模块；
+11. **测试写成纯逻辑**：不依赖 Tauri / Monaco / window，Svelte 侧只测 `.svelte.ts` 与纯函数模块；
     组件与交互靠实机验收（启动链路见 `editor/src/lib/boot.ts`）。
-13. **第三方代码与素材**要登记进 `docs/THIRD_PARTY_NOTICES.md`：出处、许可、是否随产物分发、在本仓库的
+12. **第三方代码与素材**要登记进 `docs/THIRD_PARTY_NOTICES.md`：出处、许可、是否随产物分发、在本仓库的
     位置。引入前先确认许可允许再分发；只在开发机上用的工具不必登记。
 
 编辑器内部的约定（单路由、`ssr = false`、全局样式只在布局里 import、`$state` 深层代理、
