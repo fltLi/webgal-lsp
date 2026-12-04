@@ -22,7 +22,7 @@ const config = {
      * 指向 `src/index.ts` 而非包名解析到的 `dist/index.d.ts`: 类型必须跟着编辑器打包用的源码走。
      */
     alias: {
-      'webgal-novel-preprocess': '../packages/webgal-novel-preprocess/src/index.ts',
+      'webgal-novel-preprocess': '../../packages/webgal-novel-preprocess/src/index.ts',
     },
   },
 };

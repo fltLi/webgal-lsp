@@ -10,7 +10,7 @@
                 "run",
                 "dev:desktop"
             ],
-            "cwd": "${workspaceFolder}/editor",
+            "cwd": "${workspaceFolder}/bin/webgal-ink",
             "console": "integratedTerminal",
             "internalConsoleOptions": "neverOpen"
         }

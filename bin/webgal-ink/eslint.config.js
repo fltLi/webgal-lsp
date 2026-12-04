@@ -2,8 +2,8 @@
 
 // 编辑器前端的 ESLint 配置。
 //
-// 只描述 editor/ 自己: 每个 TS 子模块独立管理依赖, 配置也各自一份, 不再由根目录一个配置
-// 按 `files` 分块同时伺候四个模块。
+// 只描述本包自己: 每个 TS 子模块独立管理依赖, 配置也各自一份, 不再由根目录一个配置
+// 按 `files` 分块同时伺候多个模块。
 
 import globals from 'globals';
 import js from '@eslint/js';
@@ -74,7 +74,7 @@ export default tseslint.config(
       },
     },
   },
-  // editor/scripts 下的检查脚本（Node 环境）
+  // scripts 下的检查脚本（Node 环境）
   {
     files: ['scripts/**/*.mjs'],
     languageOptions: {

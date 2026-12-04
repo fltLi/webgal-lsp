@@ -31,19 +31,19 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             os-label: linux-x86_64
-            editor-bundles: appimage
+            ink-bundles: appimage
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             os-label: windows-x86_64
-            editor-bundles: nsis
+            ink-bundles: nsis
           - os: macos-latest
             target: x86_64-apple-darwin
             os-label: macos-x86_64
-            editor-bundles: dmg
+            ink-bundles: dmg
           - os: macos-latest
             target: aarch64-apple-darwin
             os-label: macos-aarch64
-            editor-bundles: dmg
+            ink-bundles: dmg
 
     steps:
       - uses: actions/checkout@v4
@@ -136,13 +136,13 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "版本号: $VERSION"
 
-      - name: Install editor dependencies
-        working-directory: editor
+      - name: Install Ink dependencies
+        working-directory: bin/webgal-ink
         run: bun install --frozen-lockfile
 
-      - name: Build editor
+      - name: Build Ink
         shell: pwsh
-        working-directory: editor
+        working-directory: bin/webgal-ink
         run: |
           $ErrorActionPreference = 'Stop'
           # 用文件而不是命令行内联 JSON: 免得在 shell 里跟引号打架
@@ -151,17 +151,17 @@ jobs:
           Get-Content -LiteralPath $conf
           bun run tauri -- build --ci `
             --target ${{ matrix.target }} `
-            --bundles ${{ matrix.editor-bundles }} `
+            --bundles ${{ matrix.ink-bundles }} `
             --config $conf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package editor installer
+      - name: Package Ink installer
         shell: bash
         run: |
           set -euo pipefail
           BUNDLE_ROOT="$GITHUB_WORKSPACE/target/${{ matrix.target }}/release/bundle"
 
-          case "${{ matrix.editor-bundles }}" in
+          case "${{ matrix.ink-bundles }}" in
             nsis)     SUBDIR="nsis";     PATTERN='*.exe' ;;
             dmg)      SUBDIR="dmg";      PATTERN='*.dmg' ;;
             appimage) SUBDIR="appimage"; PATTERN='*.AppImage' ;;
@@ -170,20 +170,20 @@ jobs:
 
           INSTALLER=$(find "$BUNDLE_ROOT/$SUBDIR" -maxdepth 1 -type f -name "$PATTERN" -print -quit)
           if [ -z "$INSTALLER" ]; then
-            echo "::error::未找到编辑器安装包"
+            echo "::error::未找到 Ink 安装包"
             find "$BUNDLE_ROOT" -maxdepth 3 -type f 2>/dev/null || true
             exit 1
           fi
           echo "找到安装包: $INSTALLER"
 
-          if [ "${{ matrix.editor-bundles }}" = "appimage" ]; then
-            ARCHIVE="editor-${{ env.VERSION }}-${{ matrix.os-label }}.tar.gz"
+          if [ "${{ matrix.ink-bundles }}" = "appimage" ]; then
+            ARCHIVE="ink-${{ env.VERSION }}-${{ matrix.os-label }}.tar.gz"
             tar czf "$ARCHIVE" -C "$(dirname "$INSTALLER")" "$(basename "$INSTALLER")"
           elif [ "$RUNNER_OS" = "Windows" ]; then
-            ARCHIVE="editor-${{ env.VERSION }}-${{ matrix.os-label }}.zip"
+            ARCHIVE="ink-${{ env.VERSION }}-${{ matrix.os-label }}.zip"
             7z a "$ARCHIVE" "$INSTALLER" > /dev/null
           else
-            ARCHIVE="editor-${{ env.VERSION }}-${{ matrix.os-label }}.zip"
+            ARCHIVE="ink-${{ env.VERSION }}-${{ matrix.os-label }}.zip"
             (cd "$(dirname "$INSTALLER")" && zip -r "$GITHUB_WORKSPACE/$ARCHIVE" "$(basename "$INSTALLER")")
           fi
           ls -lh "$ARCHIVE"

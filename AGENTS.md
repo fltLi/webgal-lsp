@@ -45,8 +45,8 @@
 | `crates/webgal-video-export` | 视频导出：读工程 → 编译时间线 → 计划 → 渲染 / 探测时长 |
 | `crates/webgal-video-render-sys` | C ABI 绑定；`build.rs` 构建并静态链接 C++ 渲染器（仅 Windows） |
 | `native/webgal-video-render` | C++ Vulkan 离屏渲染器（静态库），shader 与素材在构建期内嵌 |
-| `editor/` | Ink 编辑器前端（SvelteKit，`adapter-static` 输出 `dist/`） |
-| `editor/src-tauri/` | Ink 后端（crate `webgal-ink`），Tauri command 与本地服务 |
+| `bin/webgal-ink/` | Ink 编辑器前端（SvelteKit，`adapter-static` 输出 `dist/`） |
+| `bin/webgal-ink/src-tauri/` | Ink 后端（crate `webgal-ink`），Tauri command 与本地服务 |
 | `packages/webgal-novel-preprocess` | 小说文本预处理（纯逻辑库） |
 | `scripts/` | 仓库级 Python 脚本（源码构成普查等） |
 | `CMakeLists.txt` / `CMakePresets.json` / `vcpkg.json` | 原生代码唯一 workspace 入口，只服务 `native/` |
@@ -65,11 +65,11 @@
 - 换行由 `.gitattributes` 固定为 LF。旧克隆若因 `core.autocrlf=true` 检出成 CRLF，`format-check`
   会报一整片「不符合格式」——那不是代码问题，用 `prettier --write` 只处理报错的文件即可（索引里
   本来就是 LF，不会产生真实 diff）。
-- 包管理器是 **bun**：`editor/` 与 `packages/` 下三个包各有自己的 `package.json` 与 `bun.lock`，
-  **没有** npm workspaces，装依赖进对应目录。bun 只当包管理器与脚本运行器（vite / vitest / tauri
-  的 bin 都是 node shebang），别用 `bun --bun run`。
-- `editor/dist` 不在版本控制里，但 Tauri 构建要求它存在：第一次编译前 `bun run --cwd editor build`，
-  或放一个占位 `editor/dist/index.html`。
+- 包管理器是 **bun**：`bin/webgal-ink/` 与 `packages/webgal-novel-preprocess/` 各有自己的
+  `package.json` 与 `bun.lock`，**没有** npm workspaces，装依赖进对应目录。bun 只当包管理器与脚本
+  运行器（vite / vitest / tauri 的 bin 都是 node shebang），别用 `bun --bun run`。
+- `bin/webgal-ink/dist` 不在版本控制里，但 Tauri 构建要求它存在：第一次编译前
+  `bun run --cwd bin/webgal-ink build`，或放一个占位 `bin/webgal-ink/dist/index.html`。
 - Windows 上编 `webgal-ink` 还需要 CMake ≥ 3.28、Ninja、Vulkan SDK、带 `.git` 的 vcpkg 克隆
   （`vcpkg.json` 的 `builtin-baseline` 靠 git 解析）。缺这些时用 `--no-default-features` 关掉视频导出。
   `cmake` 命令必须在 MSVC 环境里执行（先 `vcvars64.bat`），否则找不到 `cl.exe`。
@@ -84,7 +84,7 @@
 根目录只做编排，所有命令都是薄封装：
 
 ```bash
-bun run install:all            # editor + novel-preprocess
+bun run install:all            # webgal-ink + novel-preprocess
 
 bun run check                  # TS 两模块 + Python 快检，不含 build（日常用这个）
 bun run check:full             # check + 各模块 build + rust fmt/clippy/test
@@ -92,17 +92,17 @@ bun run check:full             # check + 各模块 build + rust fmt/clippy/test
 bun run format / format-check  # TS + Python 格式化 / 校验
 bun run lint                   # 两个 TS 模块的 ESLint（含两个类名护栏）
 bun run type-check             # 两个 TS 模块 + pyright
-bun run test                   # editor 与 novel-preprocess 的 vitest
+bun run test                   # webgal-ink 与 novel-preprocess 的 vitest
 bun run format:py / type-check:py    # 只跑 Python 那一半
 bun run build:web
 ```
 
-单个模块：`bun run --cwd <editor|packages/xxx> <script>`；每个子模块都有 `check`
+单个模块：`bun run --cwd <bin/webgal-ink|packages/xxx> <script>`；每个子模块都有 `check`
 （format-check + lint + type-check [ + test ]），CI 直接调它。
 
 ```bash
 bun run rust:fmt:check / rust:clippy / rust:test   # workspace 除 webgal-ink
-bun run ink:clippy                                 # 需要 editor/dist 与系统依赖
+bun run ink:clippy                                 # 需要 bin/webgal-ink/dist 与系统依赖
 bun run native:configure / native:build / native:test / native:format-check / native:tidy
 ```
 
@@ -116,7 +116,7 @@ cargo test -p webgal-video-export --test render_export -- --nocapture   # 真实
                                                    # WEBGAL_RENDER_GPU_* 见该文件头注释
 ```
 
-**不要用 `cargo build/test --workspace` 验证编辑器**：`webgal-ink` 缺 `editor/dist` 或系统依赖时会拖垮
+**不要用 `cargo build/test --workspace` 验证编辑器**：`webgal-ink` 缺 `bin/webgal-ink/dist` 或系统依赖时会拖垮
 整个工作区。语言侧一律 `-p`，或加 `--exclude webgal-ink`。
 
 ## 6. 跨模块硬约束
@@ -125,7 +125,7 @@ cargo test -p webgal-video-export --test render_export -- --nocapture   # 真实
    `#[sentence(...)]` 属性，派生宏据此生成 `Display` / `FromPrimary` / `SentenceExt`。
    加语句改属性，不要手写解析。
 2. **新增语言能力三处落点**：`webgal-language-service/src/service/*.rs` 实现 →
-   `webgal-language-server/src/server.rs` 能力位与开关 → 消费方（`editor/src/lsp/`），
+   `webgal-language-server/src/server.rs` 能力位与开关 → 消费方（`bin/webgal-ink/src/lsp/`），
    并同步 README 的能力清单。
 3. **C ABI 版本**：改 `native/webgal-video-render/include/webgal-video-render.h` 的字段、参数或枚举，
    `WEBGAL_ABI_VERSION` 与 `webgal-video-render-sys` 的 `EXPECTED_ABI_VERSION` 必须同时 +1（两侧都在
@@ -133,20 +133,21 @@ cargo test -p webgal-video-export --test render_export -- --nocapture   # 真实
 4. **Vulkan 延迟加载**：`/DELAYLOAD` 只能写在**最终链接**（CMake 的 INTERFACE 选项 + 三个 Rust
    `build.rs`：render-sys / export / src-tauri），`#pragma comment(linker, …)` 不生效。
 5. **Tauri 前端包与 crate 必须同主次版本**：`tauri build` 会校验，不一致直接退出。
-   `editor/package.json` 里 `@tauri-apps/*` 写精确版本，升级时两边一起动。
+   `bin/webgal-ink/package.json` 里 `@tauri-apps/*` 写精确版本，升级时两边一起动。
 6. **`tower` / `tower-http` / `tower-lsp` / `lsp-types` 在根 `Cargo.toml` 精确锁定**：编辑器后端与语言
    服务器在同一进程里共享 `lsp-types`，升级必须同时对齐并跑通编辑器编译。
 7. **新增 Tauri command 三处同改**：`src-tauri/src/service/*.rs` 的 `#[tauri::command]` →
    `lib.rs` 的 `generate_handler![...]` → 前端 `src/commands/*.ts` 封装（组件不直接 `invoke`）。
    调用新的系统能力要确认 `capabilities/default.json` 已放行。
-8. **样式作用域**：组件不带 `<style>` 块，类名统一写在 `editor/src/styles.css`；`editor/scripts/` 的两个
-   类名护栏已接进 `lint`，其中 `check-dynamic-classes.mjs` 覆盖运行期拼出来的类名。
+8. **样式作用域**：组件不带 `<style>` 块，类名统一写在 `bin/webgal-ink/src/styles.css`；
+   `bin/webgal-ink/scripts/` 的两个类名护栏已接进 `lint`，其中 `check-dynamic-classes.mjs`
+   覆盖运行期拼出来的类名。
 9. **新增或移动 Python 脚本**要落在 `pyproject.toml` 的 `[tool.pyright] include` 里，否则静态检查
    看不见它。
 10. **增删语言、扩展名或模块目录**时同步 `scripts/source-composition.py` 里的清单（语言表、扩展名表、
     配色、模块分组）。漏改不会有任何检查变红，只会让源码画像悄悄失真。
 11. **测试写成纯逻辑**：不依赖 Tauri / Monaco / window，Svelte 侧只测 `.svelte.ts` 与纯函数模块；
-    组件与交互靠实机验收（启动链路见 `editor/src/lib/boot.ts`）。
+    组件与交互靠实机验收（启动链路见 `bin/webgal-ink/src/lib/boot.ts`）。
 12. **第三方代码与素材**要登记进 `docs/THIRD_PARTY_NOTICES.md`：出处、许可、是否随产物分发、在本仓库的
     位置。引入前先确认许可允许再分发；只在开发机上用的工具不必登记。
 

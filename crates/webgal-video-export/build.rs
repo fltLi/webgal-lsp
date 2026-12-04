@@ -5,7 +5,7 @@
 //! 渲染器以静态库形式链进来 (经 `webgal-video-render-sys`), 但 `/DELAYLOAD`
 //! 只在**最终链接**那一步生效: 依赖 crate 的 `cargo:rustc-link-arg` 不会传给
 //! 下游二进制。缺了它, 没装 Vulkan 运行库的机器 (虚拟机 / RDP / Basic Display /
-//! 老驱动) 连编辑器都启动不了。同样的声明在 `editor/src-tauri/build.rs` 与
+//! 老驱动) 连编辑器都启动不了。同样的声明在 `bin/webgal-ink/src-tauri/build.rs` 与
 //! `crates/webgal-video-render-sys/build.rs` 各有一份, 三处要一起改。
 
 fn main() {

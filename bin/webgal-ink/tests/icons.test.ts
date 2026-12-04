@@ -13,7 +13,7 @@ import { ICON_NAMES, ICON_SVG } from '../src/ui/icons';
 
 const editorRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 // 按模块解析包位置, **不要**写死 `<仓库根>/node_modules`: 每个 TS 子模块独立装依赖,
-// 包只落在 editor/node_modules 下, 硬编码仓库根会一个都找不到 (旧布局靠 npm hoisting 才碰巧成立)。
+// 包只落在 bin/webgal-ink/node_modules 下, 硬编码仓库根会一个都找不到 (旧布局靠 npm hoisting 才碰巧成立)。
 const iconsDir = join(dirname(createRequire(import.meta.url).resolve('@fluentui/svg-icons/package.json')), 'icons');
 const source = readFileSync(join(editorRoot, 'src', 'ui', 'icons.ts'), 'utf8');
 

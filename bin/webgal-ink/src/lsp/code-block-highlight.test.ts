@@ -22,7 +22,7 @@ import {
 const LEGEND = ['t0', 't1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10', 't11'];
 
 // 后端 `highlight_scene_all` 对下面这段文本的真实返回 (扁平化的 LSP `SemanticTokens.data`,
-// 列偏移 UTF-16, 行号为文档绝对行号; 由 `editor/src-tauri` 的 highlight 单测/后端生成)
+// 列偏移 UTF-16, 行号为文档绝对行号; 由 `bin/webgal-ink/src-tauri` 的 highlight 单测/后端生成)
 const SNIPPET = ['; 注释行', 'changeBg:bg.png -duration=200;', '角色A:你好 {coin};'];
 const SNIPPET_DATA = [
   0,

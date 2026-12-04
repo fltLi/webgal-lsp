@@ -4,7 +4,7 @@
 //
 // 后端把角色库与缓存放在应用数据目录下 (`<appdata>/characters`, `<appdata>/tts`)。
 // 前端需要拼出参考音频的绝对路径交给 GSOV, 因此这里复刻同一套路径规则。
-// 路径规则若调整, 必须与 `editor/src-tauri/src/service/voice/mod.rs` 同步。
+// 路径规则若调整, 必须与 `bin/webgal-ink/src-tauri/src/service/voice/mod.rs` 同步。
 
 import { appDataDir } from '@tauri-apps/api/path';
 

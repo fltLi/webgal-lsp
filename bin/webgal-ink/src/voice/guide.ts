@@ -5,7 +5,7 @@
 // 文档正文存放在 `docs/voice-guide.md` (仓库内可直接阅读, 也便于对外发布),
 // 这里通过 Vite 的 `?raw` 导入同一份文件, 避免维护两处副本。
 
-import VOICE_GUIDE_MARKDOWN from '../../../docs/voice-guide.md?raw';
+import VOICE_GUIDE_MARKDOWN from '../../../../docs/voice-guide.md?raw';
 
 export const VOICE_GUIDE_TITLE = '配音工作流';
 
