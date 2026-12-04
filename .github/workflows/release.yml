@@ -140,37 +140,6 @@ jobs:
         working-directory: editor
         run: bun install --frozen-lockfile
 
-      # 两个 CLI 一次编完: 同一条命令复用同一份依赖图与 target/
-      - name: Build CLI binaries
-        run: cargo build -p webgal-language-server -p webgal-snapshot --target ${{ matrix.target }} --release
-
-      - name: Package CLI binaries
-        shell: bash
-        run: |
-          set -euo pipefail
-          for prefix in server snapshot; do
-            case "$prefix" in
-              server)   crate=webgal-language-server ;;
-              snapshot) crate=webgal-snapshot ;;
-            esac
-            bin="$crate"
-            if [ "$RUNNER_OS" = "Windows" ]; then
-              bin="$crate.exe"
-            fi
-            cp "target/${{ matrix.target }}/release/$bin" "./$bin"
-
-            if [ "$RUNNER_OS" = "Windows" ]; then
-              archive="$prefix-${{ env.VERSION }}-${{ matrix.os-label }}.zip"
-              7z a "$archive" "$bin" > /dev/null
-            else
-              chmod +x "$bin"
-              archive="$prefix-${{ env.VERSION }}-${{ matrix.os-label }}.tar.gz"
-              tar czf "$archive" "$bin"
-            fi
-            echo "打包: $archive"
-          done
-          ls -lh ./*.zip ./*.tar.gz 2>/dev/null || true
-
       - name: Build editor
         shell: pwsh
         working-directory: editor
