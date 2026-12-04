@@ -47,7 +47,6 @@
 | `native/webgal-video-render` | C++ Vulkan 离屏渲染器（静态库），shader 与素材在构建期内嵌 |
 | `editor/` | Ink 编辑器前端（SvelteKit，`adapter-static` 输出 `dist/`） |
 | `editor/src-tauri/` | Ink 后端（crate `webgal-ink`），Tauri command 与本地服务 |
-| `packages/webgal-vscode-extension` | VS Code 语言客户端 |
 | `packages/webgal-novel-preprocess` | 小说文本预处理（纯逻辑库） |
 | `scripts/` | 仓库级 Python 脚本（源码构成普查等） |
 | `CMakeLists.txt` / `CMakePresets.json` / `vcpkg.json` | 原生代码唯一 workspace 入口，只服务 `native/` |
@@ -85,14 +84,14 @@
 根目录只做编排，所有命令都是薄封装：
 
 ```bash
-bun run install:all            # editor + novel-preprocess + vscode-extension
+bun run install:all            # editor + novel-preprocess
 
-bun run check                  # TS 三模块 + Python 快检，不含 build（日常用这个）
+bun run check                  # TS 两模块 + Python 快检，不含 build（日常用这个）
 bun run check:full             # check + 各模块 build + rust fmt/clippy/test
 
 bun run format / format-check  # TS + Python 格式化 / 校验
-bun run lint                   # 三个 TS 模块的 ESLint（含两个类名护栏）
-bun run type-check             # 三个 TS 模块 + pyright
+bun run lint                   # 两个 TS 模块的 ESLint（含两个类名护栏）
+bun run type-check             # 两个 TS 模块 + pyright
 bun run test                   # editor 与 novel-preprocess 的 vitest
 bun run format:py / type-check:py    # 只跑 Python 那一半
 bun run build:web

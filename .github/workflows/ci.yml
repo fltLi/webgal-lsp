@@ -112,7 +112,7 @@ jobs:
       - name: Test
         run: cargo test --workspace --exclude webgal-ink
 
-  # TS 侧三个模块用各自的 `check` 脚本一次跑完四类检查; 模块互不依赖, 用 matrix 并行。
+  # TS 侧两个模块用各自的 `check` 脚本一次跑完四类检查; 模块互不依赖, 用 matrix 并行。
   web:
     name: Web (${{ matrix.name }})
     needs: changes
@@ -125,9 +125,6 @@ jobs:
         include:
           - name: editor
             dir: editor
-            build: true
-          - name: vscode-extension
-            dir: packages/webgal-vscode-extension
             build: true
           - name: novel-preprocess
             dir: packages/webgal-novel-preprocess

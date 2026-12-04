@@ -129,7 +129,6 @@ MODULE_GROUPS: List[Tuple[str, str]] = [
     ("crates/json-language-service", "crates/json-language-service"),
     ("editor", "editor"),
     ("packages/webgal-novel-preprocess", "packages/webgal-novel-preprocess"),
-    ("packages/webgal-vscode-extension", "packages/webgal-vscode-extension"),
     ("native/webgal-video-render", "native/webgal-video-render"),
 ]
 
