@@ -15,7 +15,7 @@ path-tree.workspace = true
 webgal-language-core.workspace = true
 webgal-language-service.workspace = true
 
-tracing = "0.1"
+tracing.workspace = true
 anyhow.workspace = true
 
 getset.workspace = true
@@ -29,9 +29,4 @@ percent-encoding.workspace = true
 
 tower-lsp.workspace = true
 async-trait = "0.1"
-tokio = { workspace = true, features = [
-    "rt",
-    "macros",
-    "sync",
-    "time",
-] }
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time"] }

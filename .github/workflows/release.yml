@@ -188,6 +188,29 @@ jobs:
           fi
           ls -lh "$ARCHIVE"
 
+      - name: Build kit
+        run: cargo build -p webgal-kit --target ${{ matrix.target }} --release
+
+      - name: Package kit
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="webgal-kit"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            BIN="$BIN.exe"
+          fi
+          cp "target/${{ matrix.target }}/release/$BIN" "./$BIN"
+
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            ARCHIVE="kit-${{ env.VERSION }}-${{ matrix.os-label }}.zip"
+            7z a "$ARCHIVE" "$BIN" > /dev/null
+          else
+            chmod +x "$BIN"
+            ARCHIVE="kit-${{ env.VERSION }}-${{ matrix.os-label }}.tar.gz"
+            tar czf "$ARCHIVE" "$BIN"
+          fi
+          echo "打包: $ARCHIVE"
+
       # 手动触发时也要能拿到产物, 所以先统一上传 artifact
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

@@ -1,0 +1,40 @@
+[package]
+name = "webgal-kit"
+version = "0.1.0"
+edition.workspace = true
+readme.workspace = true
+description = "WebGAL 工具链命令行"
+
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+webgal-language-core.workspace = true
+webgal-language-server.workspace = true
+webgal-language-service.workspace = true
+webgal-snapshot.workspace = true
+webgal-video-export.workspace = true
+
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+anyhow.workspace = true
+
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+
+zip.workspace = true
+console = "0.16"
+indicatif = "0.18"
+
+tower-lsp.workspace = true
+lsp-types.workspace = true
+async-trait = "0.1"
+async-tungstenite.workspace = true
+ws_stream_tungstenite.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "io-std"] }
+tokio-util.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

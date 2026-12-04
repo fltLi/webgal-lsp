@@ -41,12 +41,13 @@
 | `crates/webgal-simulate` | 逻辑模拟与逻辑诊断 |
 | `crates/webgal-language-service` | 补全 / 悬浮 / 高亮 / 重命名等能力 |
 | `crates/webgal-language-server` | stdio 与 WebSocket 服务器、项目初始化 |
-| `crates/webgal-snapshot` | 快照打包 CLI |
+| `crates/webgal-snapshot` | 快照打包库（引用裁剪、压缩与进度回调） |
 | `crates/webgal-video-export` | 视频导出：读工程 → 编译时间线 → 计划 → 渲染 / 探测时长 |
 | `crates/webgal-video-render-sys` | C ABI 绑定；`build.rs` 构建并静态链接 C++ 渲染器（仅 Windows） |
 | `native/webgal-video-render` | C++ Vulkan 离屏渲染器（静态库），shader 与素材在构建期内嵌 |
 | `bin/webgal-ink/` | Ink 编辑器前端（SvelteKit，`adapter-static` 输出 `dist/`） |
 | `bin/webgal-ink/src-tauri/` | Ink 后端（crate `webgal-ink`），Tauri command 与本地服务 |
+| `bin/webgal-kit` | 命令行工具（crate `webgal-kit`）：`lsp` / `check` / `format` / `snapshot` / `video` |
 | `packages/webgal-novel-preprocess` | 小说文本预处理（纯逻辑库） |
 | `scripts/` | 仓库级 Python 脚本（源码构成普查等） |
 | `CMakeLists.txt` / `CMakePresets.json` / `vcpkg.json` | 原生代码唯一 workspace 入口，只服务 `native/` |
@@ -55,9 +56,9 @@
 `lib/` 无 UI 基础设施、`lsp/` 语言服务客户端、`editor/` 编辑行为、`preview/` 实时预览、
 `git/` `tabs/` `voice/` `diagnostics/` `novel/` `dnd/` 各自领域。目录里有什么以 `ls` 为准。
 
-视频导出链路：`webgal-ink` 的 `video-export` 特性 → `webgal-video-export` → `webgal-video-render-sys`
-→ C ABI → C++ 渲染器。没有 CLI、没有 JSON 计划文件、没有独立渲染进程；非 Windows 构建走
-`service/video_export_stub.rs` 的同签名占位实现。
+视频导出链路：`webgal-ink` 的 `video-export` 特性或 `kit video` → `webgal-video-export` →
+`webgal-video-render-sys` → C ABI → C++ 渲染器。没有 JSON 计划文件、没有独立渲染进程；
+非 Windows 构建走 `service/video_export_stub.rs` 的同签名占位实现，`kit video` 只有 `--dry-run` 可用。
 
 ## 4. 环境
 
@@ -114,6 +115,11 @@ cargo check -p webgal-ink --no-default-features    # 不编 C++（stub 路径）
 cargo test -p webgal-video-export                  # Windows 上会一并编译渲染器
 cargo test -p webgal-video-export --test render_export -- --nocapture   # 真实 GPU 导出，
                                                    # WEBGAL_RENDER_GPU_* 见该文件头注释
+
+cargo run -p webgal-kit -- check <项目>             # 诊断；--json 供脚本消费
+cargo run -p webgal-kit -- format --check <路径>    # 只检查不写回
+cargo run -p webgal-kit -- snapshot <项目>          # 快照打包
+cargo run -p webgal-kit -- video <项目> --dry-run   # 全平台；真实渲染仅 Windows
 ```
 
 **不要用 `cargo build/test --workspace` 验证编辑器**：`webgal-ink` 缺 `bin/webgal-ink/dist` 或系统依赖时会拖垮
@@ -150,6 +156,8 @@ cargo test -p webgal-video-export --test render_export -- --nocapture   # 真实
     组件与交互靠实机验收（启动链路见 `bin/webgal-ink/src/lib/boot.ts`）。
 12. **第三方代码与素材**要登记进 `docs/THIRD_PARTY_NOTICES.md`：出处、许可、是否随产物分发、在本仓库的
     位置。引入前先确认许可允许再分发；只在开发机上用的工具不必登记。
+13. **`kit` 的本地文件访问是临时层**：`bin/webgal-kit/src/local_fs.rs` 只为复用语言服务器的
+    `load_project`，项目初始化与文件访问重构时应整体替换，不要在别处依赖它。
 
 编辑器内部的约定（单路由、`ssr = false`、全局样式只在布局里 import、`$state` 深层代理、
 `$effect` 的依赖追踪、磁盘同步的唯一入口、Monaco URI 的序列化坑、预览协议）都写在对应文件的
