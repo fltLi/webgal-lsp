@@ -1,14 +1,18 @@
 use lsp_types::*;
-use webgal_language_core::sentence::{Scene, SentenceInfo, SentenceLocation};
+use webgal_language_core::{
+    config::{Config, ConfigInfo},
+    sentence::{Scene, SentenceInfo, SentenceLocation},
+};
 
 use crate::{
     project::Project,
-    service::complete::{argument::*, command::*, comment::*},
+    service::complete::{argument::*, command::*, comment::*, config::*},
 };
 
 mod argument;
 mod command;
 mod comment;
+mod config;
 
 pub fn complete_capability() -> CompletionOptions {
     CompletionOptions {
@@ -16,6 +20,7 @@ pub fn complete_capability() -> CompletionOptions {
             ":".to_string(),  // 主参数
             "-".to_string(),  // 参数名
             "=".to_string(),  // 参数值
+            "|".to_string(),  // 分隔符
             "{".to_string(),  // 变量插值
             "/".to_string(),  // 路径 / 立绘动作表情
             "\\".to_string(), // 路径 / 立绘动作表情
@@ -26,6 +31,38 @@ pub fn complete_capability() -> CompletionOptions {
         }),
         ..Default::default()
     }
+}
+
+/// 配置项补全
+pub fn complete_config(
+    config: &Config,
+    position: Position,
+    project: &Project,
+) -> Vec<CompletionItem> {
+    // 定位输入
+    let Some(info) = config.get(position.line as usize) else {
+        return Vec::default();
+    };
+    let ConfigInfo { entry, span, .. } = info;
+
+    // 转发补全
+    let completions = if (span.name.start..=span.name.end).contains(&(position.character as usize))
+    {
+        complete_config_name(span.name.clone(), position, project)
+    } else if let Some(value_span) = &span.value
+        && (value_span.start..=value_span.end).contains(&(position.character as usize))
+    {
+        complete_config_value(
+            &entry.name,
+            &entry.value,
+            value_span.clone(),
+            position,
+            project,
+        )
+    } else {
+        Vec::default()
+    };
+    completions.into_iter().map(From::from).collect()
 }
 
 /// 语句补全

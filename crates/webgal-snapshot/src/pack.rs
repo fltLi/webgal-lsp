@@ -10,7 +10,8 @@ use std::{
 
 use walkdir::WalkDir;
 use webgal_language_core::{
-    resource::{Config, FigureKind, Live2dModel, RESOURCE_ROOTS, ResourceKind, WmdlModel},
+    config::Config,
+    resource::{FigureKind, Live2dModel, RESOURCE_ROOTS, ResourceKind, WmdlModel},
     sentence::{Sentence, SentenceExt},
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -230,7 +231,10 @@ impl Packer {
         key: &str,
         kind: ResourceKind,
     ) {
-        let Some(value) = config.get_config(key).map(|(_, item)| item.value.trim()) else {
+        let Some(value) = config
+            .get_config(key)
+            .map(|(_, entry, _)| entry.value.trim())
+        else {
             return;
         };
         if value.is_empty() {

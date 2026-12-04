@@ -5,16 +5,7 @@
 use std::{fs, path::Path, path::PathBuf};
 
 use serde::Serialize;
-use webgal_language_core::resource::Config;
-
-/// 单条游戏配置项。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GameConfigEntry {
-    pub name: String,
-    pub value: String,
-    pub comment: String,
-}
+use webgal_language_core::config::{Config, ConfigEntry};
 
 /// [`read_game_config`] 的返回结果。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -23,7 +14,7 @@ pub struct GameConfigReadResult {
     /// config.txt 是否存在
     pub exists: bool,
     /// 按文件顺序的配置项 (仅 `name` 与 `value` 都非空的配置行)
-    pub entries: Vec<GameConfigEntry>,
+    pub entries: Vec<ConfigEntry>,
 }
 
 /// 返回 `<project>/game/config.txt` 路径。
@@ -52,21 +43,17 @@ pub(crate) fn read_game_config_at(project_path: &Path) -> Result<GameConfigReadR
     })
 }
 
-fn parse_config_entries(text: &str) -> Vec<GameConfigEntry> {
+fn parse_config_entries(text: &str) -> Vec<ConfigEntry> {
     Config::from_str(text)
         .iter()
-        .filter(|item| item.is_config())
-        .map(|item| GameConfigEntry {
-            name: item.name.clone(),
-            value: item.value.clone(),
-            comment: item.comment.clone(),
-        })
+        .filter(|info| info.entry.is_config())
+        .map(|info| info.entry.clone())
         .collect()
 }
 
 /// 解析前端传入的 config.txt 文本, 包括尚未保存的编辑内容。
 #[tauri::command]
-pub fn parse_game_config_text(text: String) -> Vec<GameConfigEntry> {
+pub fn parse_game_config_text(text: String) -> Vec<ConfigEntry> {
     parse_config_entries(&text)
 }
 
@@ -145,22 +132,22 @@ Game_language:zh_CN;
         assert_eq!(
             result.entries,
             vec![
-                GameConfigEntry {
+                ConfigEntry {
                     name: "Game_name".to_string(),
                     value: "test".to_string(),
                     comment: String::new(),
                 },
-                GameConfigEntry {
+                ConfigEntry {
                     name: "Game_key".to_string(),
                     value: "abc".to_string(),
                     comment: "inline comment".to_string(),
                 },
-                GameConfigEntry {
+                ConfigEntry {
                     name: "Game_language".to_string(),
                     value: "zh_CN".to_string(),
                     comment: String::new(),
                 },
-                GameConfigEntry {
+                ConfigEntry {
                     name: "Title_img".to_string(),
                     value: "ext/cover-16x9.png".to_string(),
                     comment: String::new(),
@@ -192,9 +179,9 @@ key1:3;
         assert_eq!(result.entries[2].value, "3");
 
         let config = Config::from_str("key1:1;\nkey2:2;\nkey1:3;\n");
-        let (index, item) = config.get_config("key1").expect("key1 exists");
+        let (index, entry, _) = config.get_config("key1").expect("key1 exists");
         assert_eq!(index, 2);
-        assert_eq!(item.value, "3");
+        assert_eq!(entry.value, "3");
 
         fs::remove_dir_all(&root).expect("cleanup temp dir");
     }
@@ -220,12 +207,12 @@ key1:3;
         assert_eq!(
             result.entries,
             vec![
-                GameConfigEntry {
+                ConfigEntry {
                     name: "Game_name".to_string(),
                     value: "测试游戏".to_string(),
                     comment: String::new(),
                 },
-                GameConfigEntry {
+                ConfigEntry {
                     name: "Game_key".to_string(),
                     value: "abc".to_string(),
                     comment: "备注".to_string(),

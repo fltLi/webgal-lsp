@@ -66,6 +66,7 @@ class FakeSocket {
 }
 
 const SCENE = 'C:\\project\\game\\scene\\start.txt';
+const CONFIG = 'C:\\project\\game\\config.txt';
 
 /** 让 microtask 队列跑完 */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -157,6 +158,21 @@ describe('LspClient 握手缓冲', () => {
 
     client.openDocument(SCENE, 'wait:1;');
     expect(socket.methods()).toEqual(['initialize', 'initialized', 'textDocument/didOpen']);
+  });
+
+  it('配置文档以 webgal-config 语言标识同步', async () => {
+    const client = new LspClient();
+    const socket = await connect(client);
+
+    client.openDocument(CONFIG, 'Game_name:测试;');
+    const opened = socket.messages().find((message) => message.method === 'textDocument/didOpen');
+    expect(opened?.params).toMatchObject({
+      textDocument: {
+        uri: 'file:///C:/project/game/config.txt',
+        languageId: 'webgal-config',
+        text: 'Game_name:测试;',
+      },
+    });
   });
 
   it('后端起不来时，排队中的请求当场失败而不是永远等下去', async () => {

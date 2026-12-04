@@ -135,6 +135,7 @@ export async function openProjectConfig(projectPath: string): Promise<void> {
     isScene: false,
   });
   noteDiskContent(path, content);
+  lspClient.openDocument(path, content);
 }
 
 /** 读 `game/config.txt` 的解析结果; 读不到时返回 null, 由界面显示空态。 */

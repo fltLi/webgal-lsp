@@ -12,7 +12,7 @@ use std::ops::Deref;
 use lsp_types::*;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
-use webgal_language_core::{resource::Config, sentence::Scene as SceneInfo};
+use webgal_language_core::{config::Config, sentence::Scene as SceneInfo};
 
 use crate::{encode::*, project::Project, service::*};
 

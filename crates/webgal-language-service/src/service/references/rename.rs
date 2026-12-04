@@ -172,7 +172,7 @@ fn validate_name(ident: &Ident, new_name: &str) -> Result<(), RenameError> {
 
 #[cfg(test)]
 mod tests {
-    use webgal_language_core::resource::{Config, ResourceKind};
+    use webgal_language_core::{config::Config, resource::ResourceKind};
 
     use super::*;
 

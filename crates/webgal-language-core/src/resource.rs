@@ -2,10 +2,8 @@ use path_tree::{PATH_SEPARATORS, extension_of};
 use strum::{Display, EnumString};
 
 pub use crate::element::AnimationList;
-pub use config::*;
 pub use figure::*; // 重新导出方便使用
 
-mod config;
 mod figure;
 
 /// 资源根目录 (升序)

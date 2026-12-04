@@ -5,7 +5,8 @@ use path_tree::{Entry, Folder, Node, canonicalize};
 #[cfg(feature = "simulate-diagnose")]
 use webgal_language_core::element::AnimationList;
 use webgal_language_core::{
-    resource::{Config, ResourceInfo, ResourceKind},
+    config::Config,
+    resource::{ResourceInfo, ResourceKind},
     sentence::Scene,
 };
 #[cfg(feature = "simulate-diagnose")]
@@ -35,9 +36,9 @@ pub struct Project {
 }
 
 impl Project {
-    pub fn new(config: Config) -> Self {
+    pub fn new(config: impl Into<Config>) -> Self {
         Self {
-            config,
+            config: config.into(),
             resource: Resource::new(),
             ident: IdentTable::new(),
             variable: VariableTable::default(),

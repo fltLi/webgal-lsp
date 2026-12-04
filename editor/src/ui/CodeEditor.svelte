@@ -29,7 +29,16 @@
   import { shouldRetriggerSuggest, isDeletionOnly, isSuggestableAfterDelete } from '../editor/suggest-retrigger';
   import { fs } from '../lib/fs';
   import { lspClient } from '../lsp/client';
-  import { applyDiagnostics, bindModel, LANGUAGE_ID, openModel, TRIGGER_CHARACTERS } from '../lsp/monaco';
+  import {
+    applyDiagnostics,
+    bindModel,
+    CONFIG_LANGUAGE_ID,
+    CONFIG_TRIGGER_CHARACTERS,
+    languageForPath,
+    lspLanguageIdForPath,
+    openModel,
+    TRIGGER_CHARACTERS,
+  } from '../lsp/monaco';
   import { previewClient } from '../preview/client';
   import type { OpenDocument } from '../state/store.svelte';
   import { actions, appStore } from '../state/store.svelte';
@@ -50,7 +59,6 @@
   let host: HTMLDivElement | undefined = $state();
   let editor: monaco.editor.IStandaloneCodeEditor | null = null;
 
-  const TRIGGER_SET = new Set<string>(TRIGGER_CHARACTERS);
   const AUTOSAVE_DELAY = 800;
   const PREVIEW_SYNC_DELAY = 400;
 
@@ -82,7 +90,7 @@
    * * `domReadOnly: readOnly` —— 只读时不显示光标插入符, 免得用户以为可以编辑。
    */
   const editorOptions = $derived<monaco.editor.IStandaloneEditorConstructionOptions>({
-    language: doc.isScene ? LANGUAGE_ID : undefined,
+    language: languageForPath(doc.path),
     theme: appStore.theme === 'dark' ? 'webgal-dark' : 'webgal-light',
     readOnly,
     domReadOnly: readOnly,
@@ -166,11 +174,14 @@
      * 每秒重建一次 —— 这类回归光靠读代码很难发现, 而它毁掉的是光标/滚动/撤销栈与整块画面。
      */
     return untrack(() => {
-      const { isScene, content, options } = untrack(() => ({
-        isScene: doc.isScene,
+      const { content, options, languageId } = untrack(() => ({
         content: doc.content,
         options: editorOptions,
+        languageId: lspLanguageIdForPath(path),
       }));
+      const participatesInLsp = languageId !== null;
+      const triggerCharacters = languageId === CONFIG_LANGUAGE_ID ? CONFIG_TRIGGER_CHARACTERS : TRIGGER_CHARACTERS;
+      const triggerSet = new Set<string>(triggerCharacters);
 
       const model = openModel(path, content);
       const instance = monaco.editor.create(container, { ...options, model });
@@ -491,10 +502,10 @@
       /*
        * 内容 -> store / 语言服务。
        *
-       * 场景文档走 `bindModel` (它负责 didChange, 并在 model 销毁时 didClose); 普通文本文件
+       * 场景与配置文档走 `bindModel` (它负责 didChange, 并在 model 销毁时 didClose); 普通文本文件
        * 不参与语言服务, 但要写回 store 才能让状态栏的字符/行数与"脏"标记正确。
        */
-      const unbind = isScene
+      const unbind = participatesInLsp
         ? bindModel(model, path, onContentChanged)
         : (() => {
             const sub = model.onDidChangeContent(() => onContentChanged(model.getValue()));
@@ -569,7 +580,7 @@
 
       /** 当前位置有没有候选项 —— 决定要不要真的冒出一个列表 (见上面第 2 条)。 */
       async function hasCompletions(): Promise<boolean> {
-        if (!isScene) return false;
+        if (!participatesInLsp) return false;
         const position = instance.getPosition();
         if (!position) return false;
         try {
@@ -608,7 +619,7 @@
 
       const suggestSub = model.onDidChangeContent((event) => {
         if (pushingExternal) return;
-        if (shouldRetriggerSuggest(event.changes, TRIGGER_SET)) scheduleSuggest(INSERT_SUGGEST_DELAY);
+        if (shouldRetriggerSuggest(event.changes, triggerSet)) scheduleSuggest(INSERT_SUGGEST_DELAY);
         else if (isDeletionOnly(event.changes)) scheduleSuggest(DELETE_SUGGEST_DELAY, true);
       });
 
@@ -738,6 +749,7 @@
     if (!instance) return;
     const model = instance.getModel();
     if (!model || model.isDisposed() || model.getValue() === content) return;
+    const boundToLsp = untrack(() => lspLanguageIdForPath(doc.path) !== null);
 
     /*
      * `pushingExternal` **必须**用 `try/finally` 复位, 而且只有这一处能写它。
@@ -796,11 +808,11 @@
     }
 
     /*
-     * 回灌之后要补两件事, 否则"外部改了内容"这个事实传不出去: **非场景文档**没有绑定 model,
-     * 语言服务不知道内容变了 (补一次 `changeDocument`, 否则诊断与语义高亮一直基于旧内容);
+     * 回灌之后要补两件事, 否则"外部改了内容"这个事实传不出去: **未绑定语言服务的文档**没有
+     * model 内容监听, 按原有路径补一次 `changeDocument`; 已绑定文档会由监听器同步, 不重复发送。
      * **预览**需要跟着跳一次 (回灌通常是"配音应用"或"加载磁盘", 光标行往往已经变了)。
      */
-    if (!doc.isScene) lspClient.changeDocument(doc.path, content, model.getVersionId());
+    if (!boundToLsp) lspClient.changeDocument(doc.path, content, model.getVersionId());
     syncRef?.();
   });
 

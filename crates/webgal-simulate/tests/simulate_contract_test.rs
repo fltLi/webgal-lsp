@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use webgal_language_core::{element::AnimationList, resource::Config, sentence::Scene};
+use webgal_language_core::{config::Config, element::AnimationList, sentence::Scene};
 use webgal_simulate::{ProjectView, simulate};
 
 /// 测试项目视图

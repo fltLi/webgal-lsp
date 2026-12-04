@@ -1,9 +1,30 @@
 use lsp_types::*;
 use rayon::prelude::*;
-use webgal_language_core::sentence::Scene;
+use webgal_language_core::{config::Config, sentence::Scene};
 
 pub fn format_capability() -> OneOf<bool, DocumentFormattingOptions> {
     OneOf::Left(true)
+}
+
+/// 配置文件格式化
+pub fn format_config(config: &Config) -> Vec<TextEdit> {
+    config
+        .iter()
+        .enumerate()
+        .map(|(line, info)| TextEdit {
+            range: Range {
+                start: Position {
+                    line: line as u32,
+                    character: 0,
+                },
+                end: Position {
+                    line: line as u32,
+                    character: info.content.len() as u32,
+                },
+            },
+            new_text: info.entry.to_string(),
+        })
+        .collect()
 }
 
 /// 场景格式化

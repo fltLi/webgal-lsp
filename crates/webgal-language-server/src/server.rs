@@ -739,14 +739,10 @@ impl LanguageServer for Backend {
                 return None;
             }
 
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(scene_path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %scene_path, "Scene not found for definition");
-                    return None;
-                }
+            let Some(Node::Item(scene)) = project.resource().scene.get(scene_path) else {
+                debug!(project = %project_path, %scene_path, "Scene not found for definition");
+                return None;
             };
 
             // 转到定义
@@ -795,14 +791,10 @@ impl LanguageServer for Backend {
                 return None;
             }
 
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(scene_path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, path = %scene_path, "Scene not found for references");
-                    return None;
-                }
+            let Some(Node::Item(scene)) = project.resource().scene.get(scene_path) else {
+                debug!(project = %project_path, path = %scene_path, "Scene not found for references");
+                return None;
             };
 
             // 查找引用
@@ -847,28 +839,35 @@ impl LanguageServer for Backend {
         };
 
         let links = spawn_blocking(move || {
-            // 校验路径
-            let (kind, scene_path) = ResourceKind::from_path(&resource_path);
-            if kind != ResourceKind::Scene {
-                debug!(project = %project_path, path = %resource_path, "Document links skipped: not a scene file");
-                return None;
-            }
-
-            // 查找场景
+            let (kind, resource_path) = ResourceKind::from_path(&resource_path);
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(scene_path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %scene_path, "Scene not found for document links");
-                    return None;
-                }
-            };
 
-            // 收集资源链接
-            info!(project = %project_path, %scene_path, "Collecting document links");
-            let mut links = document_links(scene_path, &project)?.to_links(&project_path);
-            document_links_utf8_to_utf16(scene, &mut links);
-            Some(links)
+            match kind {
+                ResourceKind::Scene => {
+                    let Some(Node::Item(scene)) = project.resource().scene.get(resource_path) else {
+                        debug!(project = %project_path, %resource_path, "Scene not found for document links");
+                        return None;
+                    };
+                    info!(project = %project_path, %resource_path, "Collecting document links");
+                    let mut links = document_links(resource_path, &project)?.to_links(&project_path);
+                    document_links_utf8_to_utf16(scene, &mut links);
+                    Some(links)
+                }
+
+                ResourceKind::Config => {
+                    let config = project.config();
+                    info!(project = %project_path, "Collecting config document links");
+                    let mut links =
+                        document_links_config(config, &project).to_links(&project_path);
+                    document_links_utf8_to_utf16(config, &mut links);
+                    Some(links)
+                }
+
+                _ => {
+                    debug!(project = %project_path, path = %resource_path, "Document links: unsupported resource");
+                    None
+                }
+            }
         })
         .await
         .unwrap();
@@ -908,14 +907,10 @@ impl LanguageServer for Backend {
                 return None;
             }
 
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(scene_path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %scene_path, "Scene not found for document colors");
-                    return None;
-                }
+            let Some(Node::Item(scene)) = project.resource().scene.get(scene_path) else {
+                debug!(project = %project_path, %scene_path, "Scene not found for document colors");
+                return None;
             };
 
             // 收集颜色字面量
@@ -962,14 +957,10 @@ impl LanguageServer for Backend {
                 return None;
             }
 
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(scene_path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %scene_path, "Scene not found for color presentation");
-                    return None;
-                }
+            let Some(Node::Item(scene)) = project.resource().scene.get(scene_path) else {
+                debug!(project = %project_path, %scene_path, "Scene not found for color presentation");
+                return None;
             };
 
             // 生成颜色的规范写法
@@ -997,7 +988,6 @@ impl LanguageServer for Backend {
             .uri
             .to_string();
 
-        // 查找项目
         let GetProjectResult {
             project_path,
             resource_path,
@@ -1011,29 +1001,36 @@ impl LanguageServer for Backend {
         };
 
         let documentation = spawn_blocking(move || {
-            // 校验路径
             let (kind, path) = ResourceKind::from_path(&resource_path);
-            if kind != ResourceKind::Scene {
-                debug!(project = %project_path, path = %resource_path, "Documenting skipped: not a scene file");
-                return None;
-            }
-
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %path, "Scene not found for documenting");
-                    return None;
-                }
-            };
 
-            // 生成悬浮文档
-            info!(project = %project_path, %path, "Documenting content");
-            let position = position_utf16_to_utf8(scene, params.text_document_position_params.position);
-            let mut documentation = document(scene, position)?;
-            document_utf8_to_utf16(scene, &mut documentation);
-            Some(documentation)
+            match kind {
+                ResourceKind::Config => {
+                    info!(project = %project_path, path = %resource_path, "Documenting config");
+                    let config = project.config();
+                    let position = position_utf16_to_utf8(config, params.text_document_position_params.position);
+                    let mut documentation = document_config(config, position)?;
+                    document_utf8_to_utf16(config, &mut documentation);
+                    Some(documentation)
+                }
+
+                ResourceKind::Scene => {
+                    let Some(Node::Item(scene)) = project.resource().scene.get(path) else {
+                        debug!(project = %project_path, %path, "Scene not found for documenting");
+                        return None;
+                    };
+                    info!(project = %project_path, %path, "Documenting content");
+                    let position = position_utf16_to_utf8(scene, params.text_document_position_params.position);
+                    let mut documentation = document(scene, position)?;
+                    document_utf8_to_utf16(scene, &mut documentation);
+                    Some(documentation)
+                }
+
+                _ => {
+                    debug!(project = %project_path, path = %resource_path, "Documenting skipped: unsupported resource");
+                    None
+                }
+            }
         })
         .await
         .unwrap();
@@ -1066,28 +1063,34 @@ impl LanguageServer for Backend {
         };
 
         let tokens = spawn_blocking(move || {
-            // 校验路径
             let (kind, path) = ResourceKind::from_path(&resource_path);
-            if kind != ResourceKind::Scene {
-                debug!(project = %project_path, path = %resource_path, "Highlighting skipped: not a scene file");
-                return None;
-            }
-
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %path, "Scene not found for highlighting");
-                    return None;
-                }
-            };
 
-            // 生成高亮
-            info!(project = %project_path, %path, "Highlight scene");
-            let mut tokens = highlight(scene);
-            highlights_utf8_to_utf16(scene, &mut tokens);
-            Some(tokens)
+            match kind {
+                ResourceKind::Config => {
+                    info!(project = %project_path, path = %resource_path, "Highlight config");
+                    let config = project.config();
+                    let mut tokens = highlight_config(config);
+                    highlights_utf8_to_utf16(config, &mut tokens);
+                    Some(tokens)
+                }
+
+                ResourceKind::Scene => {
+                    let Some(Node::Item(scene)) = project.resource().scene.get(path) else {
+                        debug!(project = %project_path, %path, "Scene not found for highlighting");
+                        return None;
+                    };
+                    info!(project = %project_path, %path, "Highlight scene");
+                    let mut tokens = highlight(scene);
+                    highlights_utf8_to_utf16(scene, &mut tokens);
+                    Some(tokens)
+                }
+
+                _ => {
+                    debug!(project = %project_path, path = %resource_path, "Highlighting skipped: unsupported resource");
+                    None
+                }
+            }
         })
         .await
         .unwrap();
@@ -1125,29 +1128,36 @@ impl LanguageServer for Backend {
         };
 
         let tokens = spawn_blocking(move || {
-            // 校验路径
             let (kind, path) = ResourceKind::from_path(&resource_path);
-            if kind != ResourceKind::Scene {
-                debug!(project = %project_path, path = %resource_path, "Highlighting range skipped: not a scene file");
-                return None;
-            }
-
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %path, "Scene not found for highlighting range");
-                    return None;
-                }
-            };
 
-            // 生成高亮
-            info!(project = %project_path, %path, "Highlight range scene");
-            let span = range_utf16_to_utf8(scene, params.range);
-            let mut tokens = highlight_range(scene, span);
-            highlights_utf8_to_utf16(scene, &mut tokens);
-            Some(tokens)
+            match kind {
+                ResourceKind::Config => {
+                    info!(project = %project_path, path = %resource_path, "Highlight config range");
+                    let config = project.config();
+                    let span = range_utf16_to_utf8(config, params.range);
+                    let mut tokens = highlight_config_range(config, span);
+                    highlights_utf8_to_utf16(config, &mut tokens);
+                    Some(tokens)
+                }
+
+                ResourceKind::Scene => {
+                    let Some(Node::Item(scene)) = project.resource().scene.get(path) else {
+                        debug!(project = %project_path, %path, "Scene not found for highlighting range");
+                        return None;
+                    };
+                    info!(project = %project_path, %path, "Highlight range scene");
+                    let span = range_utf16_to_utf8(scene, params.range);
+                    let mut tokens = highlight_range(scene, span);
+                    highlights_utf8_to_utf16(scene, &mut tokens);
+                    Some(tokens)
+                }
+
+                _ => {
+                    debug!(project = %project_path, path = %resource_path, "Highlighting range skipped: unsupported resource");
+                    None
+                }
+            }
         })
         .await
         .unwrap();
@@ -1189,14 +1199,10 @@ impl LanguageServer for Backend {
                 return None;
             }
 
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %path, "Inlay hinting not found for highlighting");
-                    return None;
-                }
+            let Some(Node::Item(scene)) = project.resource().scene.get(path) else {
+                debug!(project = %project_path, %path, "Inlay hinting not found for highlighting");
+                return None;
             };
 
             // 生成补全
@@ -1237,29 +1243,36 @@ impl LanguageServer for Backend {
         };
 
         let completions = spawn_blocking(move || {
-            // 校验路径
             let (kind, path) = ResourceKind::from_path(&resource_path);
-            if kind != ResourceKind::Scene {
-                debug!(project = %project_path, path = %resource_path, "Completing skipped: not a scene file");
-                return None;
-            }
-
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %path, "Scene not found for completion");
-                    return None;
-                }
-            };
 
-            // 生成补全
-            info!(project = %project_path, %path, "Completing input");
-            let position = position_utf16_to_utf8(scene, params.text_document_position.position);
-            let mut completions = complete(scene, position, &project);
-            completions_utf8_to_utf16(scene, &mut completions);
-            Some(completions)
+            match kind {
+                ResourceKind::Config => {
+                    info!(project = %project_path, path = %resource_path, "Completing config");
+                    let config = project.config();
+                    let position = position_utf16_to_utf8(config, params.text_document_position.position);
+                    let mut completions = complete_config(config, position, &project);
+                    completions_utf8_to_utf16(config, &mut completions);
+                    Some(completions)
+                }
+
+                ResourceKind::Scene => {
+                    let Some(Node::Item(scene)) = project.resource().scene.get(path) else {
+                        debug!(project = %project_path, %path, "Scene not found for completion");
+                        return None;
+                    };
+                    info!(project = %project_path, %path, "Completing input");
+                    let position = position_utf16_to_utf8(scene, params.text_document_position.position);
+                    let mut completions = complete(scene, position, &project);
+                    completions_utf8_to_utf16(scene, &mut completions);
+                    Some(completions)
+                }
+
+                _ => {
+                    debug!(project = %project_path, path = %resource_path, "Completing skipped: unsupported resource");
+                    None
+                }
+            }
         })
         .await
         .unwrap();
@@ -1292,28 +1305,34 @@ impl LanguageServer for Backend {
         };
 
         let edits = spawn_blocking(move || {
-            // 校验路径
             let (kind, path) = ResourceKind::from_path(&resource_path);
-            if kind != ResourceKind::Scene {
-                debug!(project = %project_path, path = %resource_path, "Formatting skipped: not a scene file");
-                return None;
-            }
-
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %path, "Scene not found for formatting");
-                    return None;
-                }
-            };
 
-            // 生成补全
-            info!(project = %project_path, %path, "Formatting scene");
-            let mut edits = format(scene);
-            text_edits_utf8_to_utf16(scene, &mut edits);
-            Some(edits)
+            match kind {
+                ResourceKind::Config => {
+                    info!(project = %project_path, path = %resource_path, "Formatting config");
+                    let config = project.config();
+                    let mut edits = format_config(config);
+                    text_edits_utf8_to_utf16(config, &mut edits);
+                    Some(edits)
+                }
+
+                ResourceKind::Scene => {
+                    let Some(Node::Item(scene)) = project.resource().scene.get(path) else {
+                        debug!(project = %project_path, %path, "Scene not found for formatting");
+                        return None;
+                    };
+                    info!(project = %project_path, %path, "Formatting scene");
+                    let mut edits = format(scene);
+                    text_edits_utf8_to_utf16(scene, &mut edits);
+                    Some(edits)
+                }
+
+                _ => {
+                    debug!(project = %project_path, path = %resource_path, "Formatting skipped: unsupported resource");
+                    None
+                }
+            }
         })
         .await
         .unwrap();
@@ -1353,14 +1372,10 @@ impl LanguageServer for Backend {
                 return None;
             }
 
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(scene_path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %scene_path, "Scene not found for prepare rename");
-                    return None;
-                }
+            let Some(Node::Item(scene)) = project.resource().scene.get(scene_path) else {
+                debug!(project = %project_path, %scene_path, "Scene not found for prepare rename");
+                return None;
             };
 
             // 判定光标处是否可重命名
@@ -1416,14 +1431,10 @@ impl LanguageServer for Backend {
                 return None;
             }
 
-            // 查找场景
             let project = project.read().unwrap();
-            let scene = match project.resource().scene.get(scene_path) {
-                Some(Node::Item(v)) => v,
-                _ => {
-                    debug!(project = %project_path, %scene_path, "Scene not found for rename");
-                    return None;
-                }
+            let Some(Node::Item(scene)) = project.resource().scene.get(scene_path) else {
+                debug!(project = %project_path, %scene_path, "Scene not found for rename");
+                return None;
             };
 
             // 收集全项目待替换位置

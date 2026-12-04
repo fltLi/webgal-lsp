@@ -6,7 +6,10 @@ use std::sync::{
 use anyhow::anyhow;
 use path_tree::join;
 use tokio::{runtime::Handle, task::spawn_blocking};
-use webgal_language_core::resource::{Config, RESOURCE_ROOTS, ResourceKind};
+use webgal_language_core::{
+    config::Config,
+    resource::{RESOURCE_ROOTS, ResourceKind},
+};
 
 pub use fs::*;
 pub use initialize::*;

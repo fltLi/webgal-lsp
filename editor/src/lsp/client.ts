@@ -15,6 +15,7 @@ import { fs } from '../lib/fs';
 import { fromUri, toUri } from '../lib/uri';
 import { previewClient } from '../preview/client';
 import { useAppStore } from '../state/store.svelte';
+import { lspLanguageIdForPath } from './language';
 import { startWatching, stopWatching } from './watch';
 
 export interface LspPosition {
@@ -565,7 +566,7 @@ export class LspClient {
   /** 重连后恢复已打开文档的同步状态。 */
   private reopenDocuments(): void {
     for (const doc of useAppStore.getState().documents) {
-      if (doc.isScene) this.openDocument(doc.path, doc.content);
+      if (lspLanguageIdForPath(doc.path)) this.openDocument(doc.path, doc.content);
     }
   }
 
@@ -575,7 +576,7 @@ export class LspClient {
     this.sendNotification('textDocument/didOpen', {
       textDocument: {
         uri: toUri(path),
-        languageId: 'webgal',
+        languageId: lspLanguageIdForPath(path) ?? 'plaintext',
         version: 1,
         text,
       },

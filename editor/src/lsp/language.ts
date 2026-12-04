@@ -9,11 +9,13 @@
 
 /** WebGAL 场景脚本的语言 id (语义高亮、补全等全部 provider 都注册在它上面)。 */
 export const LANGUAGE_ID = 'webgal';
+/** WebGAL 项目配置的语言 id (只注册配置文件支持的 provider)。 */
+export const CONFIG_LANGUAGE_ID = 'webgal-config';
 
 /**
  * 路径 → Monaco 语言 id。
  *
- * **场景的判据必须同时认绝对路径与仓库相对路径**:
+ * **场景与配置的判据必须同时认绝对路径与仓库相对路径**:
  * * 编辑器给的是绝对路径 —— `C:/proj/game/scene/1.txt` (Windows 反斜杠已归一);
  * * 差异选项卡给的是 **git 的仓库相对路径** —— `game/scene/1.txt`, **没有前导斜杠**。
  *
@@ -25,6 +27,7 @@ export const LANGUAGE_ID = 'webgal';
 export function languageForPath(path: string): string {
   const normalized = path.replace(/\\/g, '/');
   if (/(^|\/)game\/scene\//i.test(normalized)) return LANGUAGE_ID;
+  if (/(^|\/)game\/config\.txt$/i.test(normalized)) return CONFIG_LANGUAGE_ID;
 
   const extension = normalized.slice(normalized.lastIndexOf('.') + 1).toLowerCase();
   if (
@@ -46,4 +49,10 @@ export function languageForPath(path: string): string {
   if (extension === 'csv') return 'csv';
   if (extension === 'md' || extension === 'markdown') return 'markdown';
   return 'plaintext';
+}
+
+/** 仅场景与配置参与内置语言服务; 其它文件返回 null。 */
+export function lspLanguageIdForPath(path: string): string | null {
+  const language = languageForPath(path);
+  return language === LANGUAGE_ID || language === CONFIG_LANGUAGE_ID ? language : null;
 }

@@ -6,11 +6,11 @@
 // 传进来的是 git 的**仓库相对路径** (`game/scene/1.txt`, 没有前导斜杠)。于是场景差异被当成
 // `plaintext`, 两侧一个字都不着色 —— 没有报错, 类型检查与实机在别处都正常。
 //
-// 因此这里把两种路径形态都钉住: 判据必须同时认绝对路径与仓库相对路径。
+// 因此这里把两种路径形态都钉住: 场景与配置判据必须同时认绝对路径与仓库相对路径。
 
 import { describe, expect, it } from 'vitest';
 
-import { LANGUAGE_ID, languageForPath } from '../src/lsp/language';
+import { CONFIG_LANGUAGE_ID, LANGUAGE_ID, languageForPath, lspLanguageIdForPath } from '../src/lsp/language';
 
 describe('languageForPath', () => {
   it('认绝对路径下的场景文件', () => {
@@ -24,9 +24,18 @@ describe('languageForPath', () => {
     expect(languageForPath('game/scene/chapter/2.txt')).toBe(LANGUAGE_ID);
   });
 
+  it('项目配置在绝对路径与仓库相对路径下都使用配置语言', () => {
+    expect(languageForPath('C:\\proj\\game\\config.txt')).toBe(CONFIG_LANGUAGE_ID);
+    expect(languageForPath('/home/me/proj/game/config.txt')).toBe(CONFIG_LANGUAGE_ID);
+    expect(languageForPath('game/config.txt')).toBe(CONFIG_LANGUAGE_ID);
+    expect(lspLanguageIdForPath('game/config.txt')).toBe(CONFIG_LANGUAGE_ID);
+    expect(lspLanguageIdForPath('game/scene/1.txt')).toBe(LANGUAGE_ID);
+    expect(lspLanguageIdForPath('notes.txt')).toBeNull();
+  });
+
   it('场景目录之外的 .txt 仍是纯文本', () => {
     expect(languageForPath('game/scene-not/1.txt')).toBe('plaintext');
-    expect(languageForPath('game/config.txt')).toBe('plaintext');
+    expect(languageForPath('game/other/config.txt')).toBe('plaintext');
     expect(languageForPath('notes.txt')).toBe('plaintext');
   });
 

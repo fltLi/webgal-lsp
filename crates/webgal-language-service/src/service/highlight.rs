@@ -4,6 +4,7 @@ use json_language_service::TokenType as JsonTokenType;
 use lsp_types::*;
 use rayon::prelude::*;
 use webgal_language_core::{
+    config::{Config, ConfigEntry, ConfigSpan},
     element::{InterpolateItem, InterpolateSplit, TokenSplit},
     sentence::{
         PrimarySentence, Scene, Sentence, SentenceInfo, is_call_scene_variable_argument,
@@ -16,11 +17,18 @@ pub fn highlight_capability() -> SemanticTokensServerCapabilities {
     SemanticTokensServerCapabilities::SemanticTokensRegistrationOptions(
         SemanticTokensRegistrationOptions {
             text_document_registration_options: TextDocumentRegistrationOptions {
-                document_selector: Some(vec![DocumentFilter {
-                    language: Some("webgal".to_string()),
-                    scheme: Some("file".to_string()),
-                    pattern: Some("**/scene/**/*.txt".to_string()),
-                }]),
+                document_selector: Some(vec![
+                    DocumentFilter {
+                        language: Some("webgal".to_string()),
+                        scheme: Some("file".to_string()),
+                        pattern: Some("**/scene/**/*.txt".to_string()),
+                    },
+                    DocumentFilter {
+                        language: Some("webgal-config".to_string()),
+                        scheme: Some("file".to_string()),
+                        pattern: Some("**/game/config.txt".to_string()),
+                    },
+                ]),
             },
             semantic_tokens_options: SemanticTokensOptions {
                 work_done_progress_options: WorkDoneProgressOptions::default(),
@@ -38,6 +46,123 @@ pub fn highlight_capability() -> SemanticTokensServerCapabilities {
 
 pub const fn token_types() -> &'static [SemanticTokenType] {
     TokenType::all()
+}
+
+/// 为配置文件提供语义高亮
+pub fn highlight_config(config: &Config) -> Vec<SemanticToken> {
+    let span = Range {
+        start: Position::default(),
+        end: Position {
+            line: config.len() as u32,
+            character: u32::MAX,
+        },
+    };
+    highlight_config_range(config, span)
+}
+
+/// 为局部配置文件提供语义高亮
+///
+/// # Behavior
+/// * 区间以行为精度, 忽略行内局部选中.
+pub fn highlight_config_range(config: &Config, span: Range) -> Vec<SemanticToken> {
+    let mut last_line = 0;
+    config
+        .iter()
+        .enumerate()
+        .filter(|(line, _)| (span.start.line as usize..=span.end.line as usize).contains(line))
+        .flat_map(|(line, info)| {
+            let mut tokens = Vec::new();
+            let mut last_end = 0;
+
+            highlight_config_entry(
+                &info.entry,
+                &info.span,
+                |PrimaryToken {
+                     span: token_span,
+                     kind,
+                 }| {
+                    let delta_start = (token_span.start - last_end) as u32;
+                    let length = (token_span.end - token_span.start) as u32;
+                    last_end = token_span.end;
+
+                    tokens.push(SemanticToken {
+                        delta_line: 0,
+                        delta_start,
+                        length,
+                        token_type: kind.to_id(),
+                        token_modifiers_bitset: 0,
+                    });
+                },
+            );
+
+            if tokens.is_empty() {
+                return Vec::new();
+            }
+            tokens[0].delta_line = (line - last_line) as u32;
+            last_line = line;
+            tokens
+        })
+        .collect()
+}
+
+/// 生成一条配置项的高亮
+fn highlight_config_entry<F>(entry: &ConfigEntry, span: &ConfigSpan, mut f: F)
+where
+    F: FnMut(PrimaryToken),
+{
+    let kind = TokenType::from_config_entry(&entry.name);
+
+    // 名称
+    f(PrimaryToken {
+        span: span.name.clone(),
+        kind: if kind.is_some() {
+            TokenType::Property
+        } else {
+            TokenType::Variable
+        },
+    });
+
+    if let Some(value_span) = &span.value {
+        // `:`
+        f(PrimaryToken {
+            span: span.name.end..value_span.start,
+            kind: TokenType::Operator,
+        });
+
+        // 值
+        if matches!(entry.name.as_str(), "Game_Logo") {
+            let mut value_split = entry.value.split('|').peekable();
+            while let Some(text) = value_split.next() {
+                let start = value_span.start + span_of(&entry.value, text).start;
+                let end = start + text.len();
+                // 文本
+                if !text.is_empty() {
+                    f(PrimaryToken {
+                        span: start..end,
+                        kind: kind.unwrap_or(TokenType::Regex),
+                    });
+                }
+                if value_split.peek().is_some() {
+                    // `|`
+                    f(PrimaryToken::from_position(end, TokenType::Operator));
+                }
+            }
+        } else {
+            f(PrimaryToken {
+                span: value_span.clone(),
+                kind: kind.unwrap_or(TokenType::Regex),
+            });
+        }
+    }
+
+    if let Some(comment_span) = &span.comment {
+        // 注释
+        let start = span.value.as_ref().unwrap_or(&span.name).end;
+        f(PrimaryToken {
+            span: start..comment_span.end,
+            kind: TokenType::Comment,
+        });
+    }
 }
 
 /// 为场景提供语义高亮
@@ -631,7 +756,6 @@ enum TokenType {
     Type,
     Parameter,
     Variable,
-    #[allow(dead_code)]
     Property,
     EnumMember,
     Function,
@@ -644,6 +768,31 @@ enum TokenType {
 }
 
 impl TokenType {
+    fn from_config_entry(name: &str) -> Option<Self> {
+        match name {
+            // 枚举
+            "Flowchart_Locked_Node_Visibility" | "Default_Language" => Some(Self::EnumMember),
+
+            // 布尔值
+            "Enable_Appreciation"
+            | "Enable_Continue"
+            | "Enable_flowchart"
+            | "Show_panic"
+            | "Legacy_Expression_Blend_Mode" => Some(Self::Keyword),
+
+            // 文本
+            "Game_name" | "Game_key" | "Steam_AppID" => Some(Self::String),
+
+            // 数字
+            "Max_line" | "Line_height" | "Cubism_Memory_Reserved_Size_MB" => Some(Self::Number),
+
+            // 路径
+            "Title_img" | "Title_bgm" | "Game_Logo" => Some(Self::Regex),
+
+            _ => None,
+        }
+    }
+
     fn from_content(sentence: &Sentence) -> Option<Self> {
         macro_rules! from_content_match {
             ($sentence:ident: {$($variant:ident => $kind:ident),* $(,)?}) => {{
@@ -999,6 +1148,56 @@ mod tests {
         assert_eq!(
             flat,
             vec![(1, 0, 4), (0, 4, 1), (0, 1, 3), (0, 3, 1), (0, 1, 0)]
+        );
+    }
+
+    #[test]
+    fn highlight_config_range_uses_absolute_lines() {
+        let config = Config::from_str("Game_name:Test;\nGame_key:abc;\nTitle_img:a.png;");
+        let tokens = highlight_config(&config);
+        let ranges = token_ranges(&tokens);
+
+        // 每行的 token 都携带文档绝对行号, 而非相对上一行的增量
+        assert!(ranges.iter().any(|(line, _, _)| *line == 0));
+        assert!(ranges.iter().any(|(line, _, _)| *line == 1));
+        assert!(ranges.iter().any(|(line, _, _)| *line == 2));
+    }
+
+    #[test]
+    fn highlight_config_range_filters_by_line() {
+        let config = Config::from_str("Game_name:Test;\nGame_key:abc;\nTitle_img:a.png;");
+        let tokens = highlight_config_range(
+            &config,
+            Range {
+                start: Position {
+                    line: 1,
+                    character: 0,
+                },
+                end: Position {
+                    line: 1,
+                    character: u32::MAX,
+                },
+            },
+        );
+
+        assert!(!tokens.is_empty());
+        // 起点行从 0 开始计 delta_line, 因此首个 token 的 delta_line 即绝对行号
+        assert_eq!(tokens[0].delta_line, 1);
+        assert!(token_ranges(&tokens).iter().all(|(line, _, _)| *line == 1));
+    }
+
+    #[test]
+    fn highlight_config_range_encodes_utf8_columns() {
+        // 值含多字节字符: delta_start / length 为 UTF-8 字节偏移, 交由调用方转 UTF-16
+        let config = Config::from_str("Game_name:夏影;");
+        let tokens = highlight_config(&config);
+        let ranges = token_ranges(&tokens);
+
+        assert_eq!(ranges.first().map(|(_, start, _)| *start), Some(0));
+        assert!(
+            ranges
+                .iter()
+                .any(|(_, start, end)| *start == 10 && *end == 16)
         );
     }
 

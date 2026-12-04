@@ -11,8 +11,8 @@ use derive_more::{Deref, DerefMut, From, Into};
 use expression::{EmptyEvaluationContext, Expression};
 use getset::{CopyGetters, Getters};
 use webgal_language_core::{
+    config::Config,
     element::{AnimationList, Forward},
-    resource::Config,
     sentence::{Scene, Sentence as SentenceKind, SentenceExt, SentenceInfo as Sentence},
 };
 
