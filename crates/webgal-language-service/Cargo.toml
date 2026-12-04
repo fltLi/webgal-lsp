@@ -9,10 +9,6 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[features]
-default = []
-simulate-diagnose = ["dep:webgal-simulate"] # 基于模拟执行的代码诊断
-
 [dependencies]
 count = { workspace = true, features = ["hash"] }
 expression.workspace = true
@@ -20,7 +16,7 @@ path-tree.workspace = true
 json-language-service = { workspace = true, features = ["lsp"] }
 
 webgal-language-core.workspace = true
-webgal-simulate = { workspace = true, features = ["lsp"], optional = true }
+webgal-simulate = { workspace = true, features = ["lsp"] }
 
 anyhow.workspace = true
 thiserror.workspace = true

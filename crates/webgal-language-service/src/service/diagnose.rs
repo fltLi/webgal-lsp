@@ -17,30 +17,9 @@ mod syntax;
 /// 为项目提供诊断
 ///
 /// # Behavior
-/// * 存在 ERROR, WARNING, INFO 三种级别, 对每个场景, 仅当不存在前两者时才推送 INFO 级别的诊断.
-/// * 对于没有问题的场景, 会给出一个空诊断列表而不是过滤掉.
-#[cfg(not(feature = "simulate-diagnose"))]
-pub fn diagnose_project(project: &Project) -> Vec<(String, &Scene, Vec<Diagnostic>)> {
-    project
-        .resource()
-        .scene
-        .iter_recursively()
-        .par_bridge()
-        .filter_map(|(path, scene)| {
-            let scene = scene.as_item()?;
-            let diagnostics = diagnose_scene(scene, Some(project));
-            Some((path, scene, diagnostics))
-        })
-        .collect()
-}
-
-/// 为项目提供诊断
-///
-/// # Behavior
 /// * 存在 ERROR, WARNING, INFO 三种级别, 对每个场景, 仅当不存在前两者时才推送 INFO 级别的常规诊断.
 /// * 对于没有问题的场景, 会给出一个空诊断列表而不是过滤掉.
 /// * 常规诊断与模拟执行诊断并发进行, 在不支持并发的环境下会自动回退到阻塞执行.
-#[cfg(feature = "simulate-diagnose")]
 pub fn diagnose_project(project: &Project) -> Vec<(String, &Scene, Vec<Diagnostic>)> {
     use webgal_simulate::simulate;
 
