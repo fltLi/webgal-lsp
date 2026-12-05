@@ -17,8 +17,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
  */
 export const WELCOME_WINDOW_SIZE = { width: 915, height: 620 };
 
+let windowModeRevision = 0;
+
 /** 按当前页面切换窗口形态 (打开项目 -> 最大化; 回到开始界面 -> 紧凑 + 居中)。 */
 export async function applyWindowMode(hasProject: boolean): Promise<void> {
+  const revision = ++windowModeRevision;
   const win = getCurrentWindow();
   try {
     if (hasProject) {
@@ -26,7 +29,9 @@ export async function applyWindowMode(hasProject: boolean): Promise<void> {
       return;
     }
     await win.unmaximize();
+    if (revision !== windowModeRevision) return;
     await win.setSize(new LogicalSize(WELCOME_WINDOW_SIZE.width, WELCOME_WINDOW_SIZE.height));
+    if (revision !== windowModeRevision) return;
     await win.center();
   } catch (error) {
     // 窗口没调成不该影响编辑: 大不了用户自己拖一下
