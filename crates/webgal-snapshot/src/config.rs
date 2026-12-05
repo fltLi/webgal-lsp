@@ -23,7 +23,16 @@ pub struct PackConfig {
 ///
 /// # Behavior
 /// * 扫描或打包中遇到错误时, 汇报器返回 `true` 表示要求中断打包.
+/// * [`Self::should_abort`] 在每个待处理文件前后被轮询, 用于用户主动取消.
 pub trait ProgressReporter: Send + Sync {
+    /// 是否请求中止 (用户取消)
+    ///
+    /// 打包器在每个文件前后轮询一次; 返回 `true` 时终止并向调用方报告 `aborted`,
+    /// 已写出的压缩包会被删除 —— 缺条目的包留着只会被当成"打包成功".
+    fn should_abort(&self) -> bool {
+        false
+    }
+
     /// 开始扫描
     fn on_scan_start(&self);
 

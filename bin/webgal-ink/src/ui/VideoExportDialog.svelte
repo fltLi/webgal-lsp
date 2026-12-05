@@ -960,7 +960,7 @@
             <p class="settings-inline-error">{issues.fields.name}</p>
           {/if}
           {#if outputExists}
-            <span class="video-output-warning" role="status">同名文件已存在，导出将覆盖</span>
+            <span class="field-warning" role="status">同名文件已存在，导出将覆盖</span>
           {/if}
         </div>
       </section>
@@ -1151,14 +1151,14 @@
           </StatusBanner>
         {/if}
 
-        <div class="video-progress-track">
+        <div class="export-progress-track">
           <div
-            class="video-progress-fill"
-            class:video-progress-fill-indeterminate={indeterminate}
+            class="export-progress-fill"
+            class:export-progress-fill-indeterminate={indeterminate}
             style="width: {indeterminate ? 30 : percent}%"
           ></div>
         </div>
-        <div class="video-progress-meta">
+        <div class="export-progress-meta">
           <span>{phaseText}</span>
           {#if !indeterminate}
             <span>{percent}%</span>
@@ -1196,7 +1196,7 @@
         {/if}
       </div>
 
-      <aside class="video-summary">
+      <aside class="export-summary">
         <h4>配置</h4>
         <dl>
           <dt>文件</dt>
@@ -1235,13 +1235,13 @@
   {#snippet footerLeading()}
     {#if phase === 'idle' && issues.footerText}
       {#if issues.footerLevel === 'ok' || !hasBanners}
-        <span class="video-footer-status video-footer-status-{issues.footerLevel}" role="status">
+        <span class="export-footer-status export-footer-status-{issues.footerLevel}" role="status">
           {issues.footerText}
         </span>
       {:else}
         <button
           type="button"
-          class="video-footer-status video-footer-status-{issues.footerLevel}"
+          class="export-footer-status export-footer-status-{issues.footerLevel}"
           title="查看问题详情"
           onclick={scrollToIssues}
         >
@@ -1249,7 +1249,7 @@
         </button>
       {/if}
     {:else if phase === 'failed'}
-      <span class="video-footer-status video-footer-status-error">导出失败</span>
+      <span class="export-footer-status export-footer-status-error">导出失败</span>
     {/if}
   {/snippet}
 

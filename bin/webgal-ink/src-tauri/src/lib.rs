@@ -29,6 +29,7 @@ pub fn run() {
         .manage(Mutex::new(PreviewState::new()))
         .manage(Arc::new(VoiceState::default()))
         .manage(Arc::new(service::video_export::VideoExportState::default()))
+        .manage(Arc::new(service::snapshot::SnapshotState::default()))
         .invoke_handler(tauri::generate_handler![
             service::browser::open_devtools,
             service::fs::copy_directory,
@@ -68,6 +69,7 @@ pub fn run() {
             service::preview::set_embedded_preview_launch_id,
             service::preview::send_preview_command,
             service::snapshot::pack_snapshot,
+            service::snapshot::cancel_snapshot,
             service::video_export::export_video,
             service::video_export::video_export_preflight,
             service::video_export::cancel_video_export,

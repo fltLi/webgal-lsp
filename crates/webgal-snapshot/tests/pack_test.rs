@@ -5,10 +5,11 @@
 use std::{
     fs::{self, File},
     io::Read,
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 use tempfile::tempdir;
-use webgal_snapshot::{ErrorKind, PackerBuilder};
+use webgal_snapshot::{Error, ErrorKind, PackerBuilder, ProgressReporter};
 use zip::ZipArchive;
 
 /// 构造一个迷你 WebGAL 项目并打包, 验证资源收集策略
@@ -141,6 +142,171 @@ fn builder_requires_source_and_destination() {
         &result.errors[0].detail,
         ErrorKind::MissingDestination
     ));
+}
+
+/// 取消汇报器: 在扫描阶段就开始请求中止
+struct CancelOnScan;
+
+impl ProgressReporter for CancelOnScan {
+    fn should_abort(&self) -> bool {
+        true
+    }
+
+    fn on_scan_start(&self) {}
+
+    fn on_scan_file(&self, _path: &std::path::Path, _index: usize, _cumulative_size: u64) {}
+
+    fn on_scan_error(&self, _error: &Error) -> bool {
+        false
+    }
+
+    fn on_scan_complete(&self, _count: usize, _total_size: u64) {}
+
+    fn on_pack_start(&self, _files: &[std::path::PathBuf], _total_size: u64) {}
+
+    fn on_pack_file(&self, _path: &std::path::Path, _index: usize, _size: u64, _compressed: u64) {}
+
+    fn on_pack_error(&self, _error: &Error) -> bool {
+        false
+    }
+
+    fn on_pack_complete(&self, _final_size: u64) {}
+}
+
+/// 取消汇报器: 写完第一个文件后才请求中止
+#[derive(Default)]
+struct CancelOnPack {
+    /// 是否已进入打包阶段 (扫描阶段不该中止)
+    packing: AtomicBool,
+    /// 已写出的文件数
+    packed: AtomicUsize,
+}
+
+impl ProgressReporter for CancelOnPack {
+    fn should_abort(&self) -> bool {
+        self.packing.load(Ordering::Relaxed) && self.packed.load(Ordering::Relaxed) > 0
+    }
+
+    fn on_scan_start(&self) {}
+
+    fn on_scan_file(&self, _path: &std::path::Path, _index: usize, _cumulative_size: u64) {}
+
+    fn on_scan_error(&self, _error: &Error) -> bool {
+        false
+    }
+
+    fn on_scan_complete(&self, _count: usize, _total_size: u64) {}
+
+    fn on_pack_start(&self, _files: &[std::path::PathBuf], _total_size: u64) {
+        self.packing.store(true, Ordering::Relaxed);
+    }
+
+    fn on_pack_file(&self, _path: &std::path::Path, _index: usize, _size: u64, _compressed: u64) {
+        self.packed.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn on_pack_error(&self, _error: &Error) -> bool {
+        false
+    }
+
+    fn on_pack_complete(&self, _final_size: u64) {}
+}
+
+/// 构造一个最小项目 (含 config.txt: 缺它每个用例都会多出一条扫描错误)
+fn mini_project() -> tempfile::TempDir {
+    let project = tempdir().unwrap();
+    write(&project.path().join("README.txt"), "readme");
+    write(&project.path().join("game/config.txt"), "Game_name:demo;");
+    write(
+        &project.path().join("game/scene/start.txt"),
+        "changeBg:a.png;",
+    );
+    write(&project.path().join("game/background/a.png"), "a");
+    project
+}
+
+/// 扫描阶段取消: 报告已中止, 且不产出压缩包
+#[test]
+fn cancel_during_scan_writes_no_archive() {
+    let project = mini_project();
+    let destination = project.path().join("snapshot.zip");
+
+    let result = PackerBuilder::default()
+        .source(project.path())
+        .destination(&destination)
+        .with_progress(CancelOnScan)
+        .run();
+
+    assert!(result.aborted);
+    assert!(!destination.exists(), "取消后不应留下压缩包");
+}
+
+/// 打包中途取消: 半成品必须删除 —— 缺条目的包会被当成打包成功
+#[test]
+fn cancel_during_pack_removes_partial_archive() {
+    let project = mini_project();
+    let destination = project.path().join("snapshot.zip");
+
+    let result = PackerBuilder::default()
+        .source(project.path())
+        .destination(&destination)
+        .with_progress(CancelOnPack::default())
+        .run();
+
+    assert!(result.aborted);
+    assert_eq!(result.final_size, 0);
+    assert!(!destination.exists(), "中断时应删掉没写完的压缩包");
+}
+
+/// 汇报器: 在打包开始前删掉一个文件, 制造"扫描到了但打不开"的跳过路径
+struct DropFileOnPack {
+    victim: std::path::PathBuf,
+}
+
+impl ProgressReporter for DropFileOnPack {
+    fn on_scan_start(&self) {}
+
+    fn on_scan_file(&self, _path: &std::path::Path, _index: usize, _cumulative_size: u64) {}
+
+    fn on_scan_error(&self, _error: &Error) -> bool {
+        false
+    }
+
+    fn on_scan_complete(&self, _count: usize, _total_size: u64) {}
+
+    fn on_pack_start(&self, _files: &[std::path::PathBuf], _total_size: u64) {
+        fs::remove_file(&self.victim).unwrap();
+    }
+
+    fn on_pack_file(&self, _path: &std::path::Path, _index: usize, _size: u64, _compressed: u64) {}
+
+    fn on_pack_error(&self, _error: &Error) -> bool {
+        false
+    }
+
+    fn on_pack_complete(&self, _final_size: u64) {}
+}
+
+/// 打不开的文件被跳过: 打包继续, 条数与体积只算真正写进包的
+#[test]
+fn skipped_file_is_not_counted() {
+    let project = mini_project();
+    let destination = project.path().join("snapshot.zip");
+    let victim = project.path().join("README.txt");
+
+    let result = PackerBuilder::default()
+        .source(project.path())
+        .destination(&destination)
+        .with_progress(DropFileOnPack { victim })
+        .run();
+
+    assert!(!result.aborted, "单个文件打不开不该终止打包");
+    assert_eq!(result.errors.len(), 1);
+    assert_eq!(result.count, 3, "被跳过的文件不该计入条数");
+
+    let mut archive = ZipArchive::new(File::open(&destination).unwrap()).unwrap();
+    assert_eq!(archive.file_names().count(), 3);
+    assert!(archive.by_name("README.txt").is_err());
 }
 
 fn write(path: &std::path::Path, content: &str) {

@@ -72,6 +72,7 @@ impl Packer {
     /// * 进入初始场景 `start.txt`, 收集语句中出现的资源 (递归进入被调用场景).
     /// * 对于 Live2D 和 WMDL 立绘, 将打包立绘配置中关联的资源.
     /// * 不支持 Spine 等其他类型的立绘 (会报错).
+    /// * 汇报器请求取消时立即终止, `aborted` 为真且输出位置不留压缩包.
     pub fn run(&self) -> PackResult {
         let mut state = ScanState::default();
 
@@ -104,13 +105,13 @@ impl Packer {
 
         // 1. 全量打包除游戏资源外的所有文件
         self.scan_common(state);
-        if state.terminated {
+        if self.stopped(state) {
             return;
         }
 
         // 2. 打包配置文件, 并收集其中引用的资源
         self.scan_config(state);
-        if state.terminated {
+        if self.stopped(state) {
             return;
         }
 
@@ -123,13 +124,13 @@ impl Packer {
         if animation_table.is_file() {
             self.add_file(state, animation_table);
         }
-        if state.terminated {
+        if self.stopped(state) {
             return;
         }
 
         // 4. 从初始场景出发, 递归收集被调用的场景与资源
         self.scan_scenes(state);
-        if state.terminated {
+        if self.stopped(state) {
             return;
         }
 
@@ -157,7 +158,7 @@ impl Packer {
                 Ok(entry) => entry,
                 Err(error) => {
                     self.push_scan_error(state, error.into());
-                    if state.terminated {
+                    if self.stopped(state) {
                         return;
                     }
                     continue;
@@ -170,7 +171,7 @@ impl Packer {
             }
 
             self.add_file(state, entry.into_path());
-            if state.terminated {
+            if self.stopped(state) {
                 return;
             }
         }
@@ -253,7 +254,7 @@ impl Packer {
     /// 扫描单个场景及其引用的资源
     fn scan_scene(&self, state: &mut ScanState, relative: PathBuf) {
         // 场景去重, 防止场景互相调用形成循环
-        if !state.scenes.insert(relative.clone()) || state.terminated {
+        if !state.scenes.insert(relative.clone()) || self.stopped(state) {
             return;
         }
 
@@ -279,7 +280,7 @@ impl Packer {
             for error in output.errors {
                 let error = Error::with_line(self.source.join(&relative), line + 1, error.into());
                 self.push_scan_error(state, error);
-                if state.terminated {
+                if self.stopped(state) {
                     return;
                 }
             }
@@ -287,7 +288,7 @@ impl Packer {
             // 收集语句引用的资源
             for (kind, resource) in output.sentence.resources() {
                 self.scan_resource(state, kind, &resource);
-                if state.terminated {
+                if self.stopped(state) {
                     return;
                 }
             }
@@ -332,7 +333,7 @@ impl Packer {
     /// * Spine 与复合立绘 (Composite) 不受支持, 记录错误.
     fn scan_figure(&self, state: &mut ScanState, relative: &str) {
         // 立绘去重 (WMDL 的子模型可能引用同一个 Live2D 模型)
-        if !state.figures.insert(relative.to_string()) || state.terminated {
+        if !state.figures.insert(relative.to_string()) || self.stopped(state) {
             return;
         }
 
@@ -393,7 +394,7 @@ impl Packer {
         // 收集模型, 纹理, 物理, 动作与表情等关联资产
         for resource in model.resources().filter(|resource| !resource.is_empty()) {
             self.add_file(state, model_dir.join(resource));
-            if state.terminated {
+            if self.stopped(state) {
                 return;
             }
         }
@@ -431,7 +432,7 @@ impl Packer {
 
         // 子模型
         for sub in &model.sub_models {
-            if state.terminated {
+            if self.stopped(state) {
                 return;
             }
             if !sub.model.is_empty() {
@@ -445,7 +446,7 @@ impl Packer {
     /// 执行打包, 将扫描到的文件写入压缩包
     ///
     /// # Returns
-    /// (已打包文件数, 总体积, 压缩包体积).
+    /// (已打包文件数, 总体积, 压缩包体积). 中断时压缩包已被删除, 体积为 0.
     fn pack(&self, state: &mut ScanState) -> (usize, u64, u64) {
         // 打开输出文件 (已存在则覆盖)
         let file = match fs::File::create(&self.destination) {
@@ -463,7 +464,6 @@ impl Packer {
         // 按路径排序, 保证输出稳定
         let mut files: Vec<_> = state.files.iter().cloned().collect();
         files.sort();
-        let count = files.len();
         let total_size = state.cumulative_size;
 
         // 汇报打包开始 (传入待打包文件列表)
@@ -477,9 +477,10 @@ impl Packer {
 
         // 已打包文件的原始体积
         let mut packed_size = 0u64;
+        let mut packed_count = 0usize;
 
         for (index, path) in files.iter().enumerate() {
-            if state.terminated {
+            if self.stopped(state) {
                 break;
             }
 
@@ -514,12 +515,27 @@ impl Packer {
                 break;
             }
             packed_size += size;
+            // 计数只认真写进包的条目: 被跳过的文件也让进度走到下一位, 二者不能共用序号。
+            packed_count += 1;
 
             // 汇报进度 (原始体积与累计压缩字节)
             if let Some(reporter) = &self.progress_reporter {
                 let compressed = writer.get_ref().map_or(0, CountingWriter::written);
                 reporter.on_pack_file(path, index + 1, packed_size, compressed);
             }
+        }
+
+        // 中断 (取消或写入失败) 时压缩包没有中央目录, 留着只会被当成"能打开但缺文件":
+        // 丢弃写入器并删掉半成品, 别让用户拿它去分发.
+        if state.terminated {
+            drop(writer);
+            if let Err(error) = fs::remove_file(&self.destination) {
+                self.push_pack_error(
+                    state,
+                    Error::new(self.destination.clone(), ErrorKind::Io(error)),
+                );
+            }
+            return (packed_count, packed_size, 0);
         }
 
         // 完成压缩包
@@ -531,7 +547,8 @@ impl Packer {
                     Error::new(self.destination.clone(), ErrorKind::Zip(error)),
                 );
                 state.terminated = true;
-                return (count, total_size, 0);
+                let _ = fs::remove_file(&self.destination);
+                return (packed_count, packed_size, 0);
             }
         };
 
@@ -544,6 +561,7 @@ impl Packer {
                     Error::new(self.destination.clone(), ErrorKind::Io(error)),
                 );
                 state.terminated = true;
+                let _ = fs::remove_file(&self.destination);
                 0
             }
         };
@@ -551,10 +569,23 @@ impl Packer {
         if let Some(reporter) = &self.progress_reporter {
             reporter.on_pack_complete(final_size);
         }
-        (count, total_size, final_size)
+        (packed_count, packed_size, final_size)
     }
 
     // -------- 工具 --------
+
+    /// 是否应当停止: 已因错误终止, 或汇报器请求取消
+    fn stopped(&self, state: &mut ScanState) -> bool {
+        if !state.terminated
+            && self
+                .progress_reporter
+                .as_ref()
+                .is_some_and(|reporter| reporter.should_abort())
+        {
+            state.terminated = true;
+        }
+        state.terminated
+    }
 
     /// 记录扫描错误, 并询问汇报器是否中断
     fn push_scan_error(&self, state: &mut ScanState, error: Error) {

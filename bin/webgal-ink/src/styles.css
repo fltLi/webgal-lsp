@@ -2565,69 +2565,6 @@ body.resizing {
   font-weight: 600;
 }
 
-.snapshot-destination {
-  margin: 0 0 12px;
-  font-size: 12px;
-  color: var(--app-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  user-select: all;
-}
-
-.snapshot-line {
-  margin: 8px 0;
-  font-size: 13px;
-}
-
-.snapshot-bar {
-  height: 8px;
-  margin: 8px 0 4px;
-  border-radius: 4px;
-  background: var(--app-hover);
-  overflow: hidden;
-}
-
-.snapshot-bar-fill {
-  height: 100%;
-  background: var(--app-accent);
-  transition: width 0.1s ease;
-}
-
-.snapshot-errors {
-  margin: 8px 0 0;
-  padding: 8px 10px;
-  list-style: none;
-  background: var(--app-hover);
-  border-radius: 4px;
-  font-size: 12px;
-  color: #d13438;
-}
-
-[data-theme='dark'] .snapshot-errors {
-  color: #f1707b;
-}
-
-.snapshot-error-text {
-  margin: 8px 0 0;
-  font-size: 13px;
-  color: #d13438;
-}
-
-[data-theme='dark'] .snapshot-error-text {
-  color: #f1707b;
-}
-
-.snapshot-success {
-  margin: 8px 0 0;
-  font-size: 13px;
-  color: #107c10;
-}
-
-[data-theme='dark'] .snapshot-success {
-  color: #6ccb5f;
-}
-
 /* -------- 微交互与滚动条 -------- */
 
 /* 统一悬停过渡, 让交互更顺滑 */
@@ -6048,37 +5985,31 @@ input[type='number'].voice-control {
 .snapshot-body {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
-.snapshot-progress {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--app-hover);
-  overflow: hidden;
-}
-
-.snapshot-progress-fill {
-  height: 100%;
-  background: var(--app-accent);
-  transition: width 0.15s linear;
-}
-
-.snapshot-errors-head {
+/* 进度条 / 进度摘要 / 当前文件是一组: 行间距比段落之间紧一档。 */
+.snapshot-progress-block {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 600;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.snapshot-errors ul {
+/* 正在扫描/写入的那个文件: 一行, 过长时裁成省略号 (完整路径在 title 上)。 */
+.snapshot-current {
   margin: 0;
-  padding-left: 18px;
   font-size: 12px;
-  line-height: 1.6;
-  word-break: break-all;
+  color: var(--app-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 失败页: 错误详情独立滚动, 长错误不把布局顶开。 */
+.snapshot-error-scroll .status-banner-details {
+  max-height: 140px;
+  overflow: auto;
+  padding-right: 4px;
 }
 
 .voice-workbench-heading h2 {
@@ -7373,12 +7304,12 @@ body.path-dragging * {
   min-width: 0;
 }
 
-.video-output-warning {
+.field-warning {
   color: #b4540a;
   font-size: 12px;
 }
 
-[data-theme='dark'] .video-output-warning {
+[data-theme='dark'] .field-warning {
   color: #e0a16a;
 }
 
@@ -7558,8 +7489,8 @@ body.path-dragging * {
   border-color: #f1707b;
 }
 
-/* footer 左侧的常驻状态: 有问题是可点按钮, 点击滚回顶部状态条。 */
-.video-footer-status {
+/* footer 左侧的常驻状态 (两个导出对话框共用): 有问题是可点按钮, 点击滚回顶部状态条。 */
+.export-footer-status {
   display: inline-flex;
   align-items: center;
   min-width: 0;
@@ -7573,31 +7504,31 @@ body.path-dragging * {
   text-overflow: ellipsis;
 }
 
-button.video-footer-status {
+button.export-footer-status {
   cursor: pointer;
 }
 
-button.video-footer-status:hover {
+button.export-footer-status:hover {
   text-decoration: underline;
 }
 
-.video-footer-status-error {
+.export-footer-status-error {
   color: #d13438;
 }
 
-[data-theme='dark'] .video-footer-status-error {
+[data-theme='dark'] .export-footer-status-error {
   color: #f1707b;
 }
 
-.video-footer-status-warning {
+.export-footer-status-warning {
   color: #9a6700;
 }
 
-[data-theme='dark'] .video-footer-status-warning {
+[data-theme='dark'] .export-footer-status-warning {
   color: #e0b252;
 }
 
-.video-footer-status-ok {
+.export-footer-status-ok {
   color: var(--app-muted);
 }
 
@@ -7677,26 +7608,26 @@ button.video-footer-status:hover {
   font-size: 11px;
 }
 
-.video-progress-track {
+.export-progress-track {
   height: 6px;
   overflow: hidden;
   background: var(--app-hover);
   border-radius: 3px;
 }
 
-.video-progress-fill {
+.export-progress-fill {
   height: 100%;
   background: var(--app-accent);
   border-radius: 3px;
   transition: width 0.4s ease;
 }
 
-/* 计划/初始化/封装没有帧进度: 一条来回移动的条表示“还在跑”。 */
-.video-progress-fill-indeterminate {
-  animation: video-progress-slide 1.1s ease-in-out infinite;
+/* 没有总量的阶段 (快照扫描、编译计划、封装): 一条来回移动的条表示“还在跑”。 */
+.export-progress-fill-indeterminate {
+  animation: export-progress-slide 1.1s ease-in-out infinite;
 }
 
-@keyframes video-progress-slide {
+@keyframes export-progress-slide {
   from {
     margin-left: -30%;
   }
@@ -7705,7 +7636,7 @@ button.video-footer-status:hover {
   }
 }
 
-.video-progress-meta {
+.export-progress-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -7714,25 +7645,25 @@ button.video-footer-status:hover {
 }
 
 /* 允许项与项之间换行, 但不要把“12 / 300 帧”这类单项拆开。 */
-.video-progress-meta > span {
+.export-progress-meta > span {
   white-space: nowrap;
 }
 
-.video-summary {
+.export-summary {
   min-height: 0;
   overflow-y: auto;
-  /* 右栏独立滚动, 滚到底时不要把滚动链传给外层/左栏。 */
+  /* 内容超长时自己滚动, 滚到底不要把滚动链传给外层。 */
   overscroll-behavior: contain;
   padding-right: 4px;
 }
 
-.video-summary h4 {
+.export-summary h4 {
   margin: 0 0 8px;
   font-size: 13px;
   font-weight: 600;
 }
 
-.video-summary dl {
+.export-summary dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 10px;
@@ -7740,12 +7671,12 @@ button.video-footer-status:hover {
   font-size: 12px;
 }
 
-.video-summary dt {
+.export-summary dt {
   color: var(--app-muted);
   white-space: nowrap;
 }
 
-.video-summary dd {
+.export-summary dd {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;

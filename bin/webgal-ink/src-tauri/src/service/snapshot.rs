@@ -3,11 +3,19 @@
 //! 快照打包服务: 调用 `webgal-snapshot` 将当前项目打包为精简压缩包。
 //!
 //! 打包在后台线程执行, 进度通过事件通道 (`tauri::ipc::Channel`) 实时推送给前端。
+//! 同一时刻只跑一个任务 (后来的请求返回 `busy`); 取消由 [`SnapshotState`] 里的开关置位,
+//! 打包线程在文件边界轮询它, 中止时压缩包由 `webgal-snapshot` 删掉。
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard,
+    },
+};
 
 use serde::Serialize;
-use tauri::ipc::Channel;
+use tauri::{ipc::Channel, State};
 use webgal_snapshot::{Error, PackerBuilder, ProgressReporter};
 
 /// 打包进度事件
@@ -65,24 +73,75 @@ pub struct SnapshotResult {
     pub total_size: u64,
     /// 压缩包总体积
     pub final_size: u64,
-    /// 是否被终止 (压缩包未完整生成)
+    /// 是否被终止 (压缩包未完整生成, 半成品已删除)
     pub aborted: bool,
+    /// 终止是否由用户取消引起; `aborted` 而不 `cancelled` 时是写入失败一类的硬错误
+    pub cancelled: bool,
     /// 错误描述列表
     pub errors: Vec<String>,
+}
+
+/// 命令错误: `code` 供前端判断, `message` 可直接展示。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl SnapshotError {
+    fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+/// 当前打包任务的取消开关。
+///
+/// 任务结束 (成功/失败/取消) 后置回 `None`, 因此它也兼任"有没有任务在跑"的判据。
+#[derive(Default)]
+pub struct SnapshotState {
+    cancel: Mutex<Option<Arc<AtomicBool>>>,
+}
+
+impl SnapshotState {
+    /// 取当前任务的取消开关; 前一次持锁 panic 过也能继续用。
+    fn lock(&self) -> MutexGuard<'_, Option<Arc<AtomicBool>>> {
+        self.cancel
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+/// 打包结束 (成功、失败或取消) 时清空当前任务槽。
+struct RunningTask<'a>(&'a SnapshotState);
+
+impl Drop for RunningTask<'_> {
+    fn drop(&mut self) {
+        *self.0.lock() = None;
+    }
 }
 
 /// 进度汇报器: 将打包进度转发到事件通道
 struct EventReporter {
     channel: Channel<SnapshotEvent>,
+    /// 用户取消开关, 打包器在每个文件前后轮询
+    cancel: Arc<AtomicBool>,
 }
 
 impl EventReporter {
-    fn new(channel: Channel<SnapshotEvent>) -> Self {
-        Self { channel }
+    fn new(channel: Channel<SnapshotEvent>, cancel: Arc<AtomicBool>) -> Self {
+        Self { channel, cancel }
     }
 }
 
 impl ProgressReporter for EventReporter {
+    fn should_abort(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
     fn on_scan_start(&self) {
         let _ = self.channel.send(SnapshotEvent::ScanStart);
     }
@@ -148,31 +207,63 @@ impl ProgressReporter for EventReporter {
 ///
 /// # Arguments
 /// * **source** - 项目根目录.
-/// * **destination** - 输出压缩包路径.
+/// * **destination** - 输出压缩包路径 (已存在则覆盖).
 /// * **on_event** - 进度事件通道.
+///
+/// # Behavior
+/// * 已有任务在跑时返回 `busy`, 不排队.
+/// * 取消后 `aborted` 与 `cancelled` 同为真, 输出位置不会留下压缩包.
 #[tauri::command]
 pub async fn pack_snapshot(
+    state: State<'_, Arc<SnapshotState>>,
     source: String,
     destination: String,
     on_event: Channel<SnapshotEvent>,
-) -> Result<SnapshotResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let reporter = EventReporter::new(on_event);
-        let result = PackerBuilder::default()
+) -> Result<SnapshotResult, SnapshotError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut slot = state.lock();
+        if slot.is_some() {
+            return Err(SnapshotError::new("busy", "已有快照任务在运行"));
+        }
+        *slot = Some(cancel.clone());
+    }
+    let _guard = RunningTask(&state);
+
+    let reporter_flag = cancel.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let reporter = EventReporter::new(on_event, reporter_flag);
+        PackerBuilder::default()
             .source(source)
             .destination(destination)
             .with_progress(reporter)
-            .run();
-        SnapshotResult {
-            count: result.count,
-            total_size: result.total_size,
-            final_size: result.final_size,
-            aborted: result.aborted,
-            errors: result.errors.iter().map(ToString::to_string).collect(),
-        }
+            .run()
     })
     .await
-    .map_err(|error| error.to_string())
+    .map_err(|error| SnapshotError::new("internal", format!("打包任务异常: {error}")))?;
+
+    Ok(SnapshotResult {
+        count: result.count,
+        total_size: result.total_size,
+        final_size: result.final_size,
+        aborted: result.aborted,
+        cancelled: result.aborted && cancel.load(Ordering::Relaxed),
+        errors: result.errors.iter().map(ToString::to_string).collect(),
+    })
+}
+
+/// 取消正在进行的打包: 只置位开关, 由打包线程在下一个文件边界检查。
+///
+/// 没有正在运行的任务时返回 `false`。
+#[tauri::command]
+pub fn cancel_snapshot(state: State<'_, Arc<SnapshotState>>) -> bool {
+    match state.lock().as_ref() {
+        Some(flag) => {
+            flag.store(true, Ordering::Relaxed);
+            true
+        }
+        None => false,
+    }
 }
 
 #[cfg(test)]

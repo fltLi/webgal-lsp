@@ -319,7 +319,9 @@
         {:else if activeTab?.kind === 'resource'}
           <ResourceTab tab={activeTab} doc={resourceDoc} />
         {:else if activeTab?.kind === 'diff'}
-          <GitDiffEditor tab={activeTab} />
+          {#key activeTab.id}
+            <GitDiffEditor tab={activeTab} />
+          {/key}
         {:else if activeTab?.kind === 'novel'}
           <!--
             `{#key}` 是**必须的**, 不是优化: 预处理组件在顶层只求值一次

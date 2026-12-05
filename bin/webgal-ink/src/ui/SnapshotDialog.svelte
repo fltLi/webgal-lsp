@@ -3,11 +3,14 @@
 <!--
   快照打包对话框: 把整个项目打成一个可分发/可回滚的压缩包。
 
-  流程按 `pack_snapshot` 的事件流走 (扫描 → 打包), 因此界面分两段进度: 先"正在收集 <文件名> ·
-  N 个文件", 再"正在打包 M / N" —— 扫描阶段的总量在扫完之前不知道, 给不了从头到尾的百分比。
+  与视频导出同一套三态结构:
+  * 开始前 —— 打包规则说明 + 输出位置; 输出位置已存在时给出覆盖警告, 默认路径自动编号避让.
+  * 打包中 —— 扫描阶段不知道总量, 进度条走不确定态; 打包阶段按文件数给百分比.
+    打包中不可关闭 (Esc / 遮罩都拦下), 唯一出口是「取消」: 关掉对话框既停不下任务也拿不到结果.
+  * 完成后 —— 文件数、原始 → 压缩后体积、耗时与输出位置; 可把产物移到回收站后重打.
 
-  关闭时**不打断打包**: 打包在后端跑, 关掉对话框只是不再看进度 (真要中止得退出应用), 因此
-  「关闭」按钮在打包中保持可用。
+  问题分两类: 过程中的问题 (缺资源/解析失败, 打包继续) 折叠成琥珀色警示; 打包失败 (写入失败
+  或后台异常) 进红色状态条. 「取消」不是错误 —— 退回表单并给一句提示.
 
   ⚠️ 不带 `<style>` 块 —— 类名来自全局 `styles.css`。
 -->
@@ -15,12 +18,26 @@
 <script lang="ts">
   import { save } from '@tauri-apps/plugin-dialog';
   import { revealItemInDir } from '@tauri-apps/plugin-opener';
+  import { onMount } from 'svelte';
 
-  import { packSnapshot, type SnapshotEvent, type SnapshotResult } from '../commands/snapshot';
+  import {
+    cancelSnapshot,
+    isSnapshotBusy,
+    packSnapshot,
+    snapshotErrorText,
+    type SnapshotEvent,
+    type SnapshotResult,
+  } from '../commands/snapshot';
+  import { moveToTrash } from '../commands/server';
+  import { requestConfirm } from '../confirm';
+  import { fs } from '../lib/fs';
+  import { summarizeProblems } from '../lib/snapshotProblems';
+  import { defaultSnapshotPath, numberedSnapshotPath, snapshotSizeText } from '../lib/snapshotOutput';
+  import { formatBytes, formatClock } from '../lib/videoExportEstimate';
   import { appStore } from '../state/store.svelte';
   import AppDialog from './AppDialog.svelte';
   import Button from './Button.svelte';
-  import Icon from './Icon.svelte';
+  import StatusBanner from './StatusBanner.svelte';
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -29,74 +46,185 @@
 
   /** 输出路径草稿; 默认放在项目同级, 名字取项目名 */
   let destination = $state('');
+  let destinationExists = $state(false);
+  let destinationSequence = 0;
 
-  let phase = $state<'idle' | 'scanning' | 'packing' | 'done' | 'failed'>('idle');
+  let phase = $state<'idle' | 'working' | 'done' | 'failed'>('idle');
+  /** 打包内的两个阶段: 扫描没有总量, 打包按文件数计。 */
+  let stage = $state<'scan' | 'pack'>('scan');
   let scanned = $state(0);
   let scanSize = $state(0);
-  /** 当前正在扫描的文件 (取最后一段); 扫描阶段唯一能让用户看出"还在动"的东西 */
   let scanFile = $state('');
   let packed = $state(0);
   let packCount = $state(0);
   let packSize = $state(0);
   let compressed = $state(0);
+  let packFile = $state('');
   let finalSize = $state(0);
-  let errors = $state<string[]>([]);
   let result = $state<SnapshotResult | null>(null);
+  /** 过程中的问题 (缺资源、语句解析失败等): 打包继续, 但有文件进不了包。 */
+  let problems = $state<string[]>([]);
+  /** 失败页的错误原文; 空数组表示不是失败态。 */
+  let failureDetails = $state<string[]>([]);
+  /** 操作失败 (选目录 / 打开位置 / 删除产物等), 不阻止打包。 */
+  let operationErrors = $state<string[]>([]);
+  let notice = $state('');
+  let problemsOpen = $state(false);
+  let operationsOpen = $state(false);
+  let startedAt = $state(0);
+  let finishedAt = $state(0);
+  let tick = $state(0);
+  let cancelRequested = $state(false);
 
-  /** 进度条百分比: 扫描阶段没有总量, 因此只显示已扫数量, 不画进度条。 */
-  const percent = $derived(packCount > 0 ? Math.min(100, Math.round((packed / packCount) * 100)) : 0);
-  const running = $derived(phase === 'scanning' || phase === 'packing');
+  const running = $derived(phase === 'working');
+  const indeterminate = $derived(running && stage === 'scan');
+  const percent = $derived.by(() => {
+    if (phase === 'done') return 100;
+    if (packCount <= 0) return 0;
+    return Math.max(0, Math.min(100, Math.round((packed / packCount) * 100)));
+  });
 
-  const defaultDestination = $derived(
-    (() => {
-      const path = projectPath;
-      if (!path) return '';
-      const separator = path.includes('\\') ? '\\' : '/';
-      const parent = path.slice(0, path.length - (path.split(/[\\/]/).pop()?.length ?? 0));
-      return `${parent}${parent.endsWith(separator) ? '' : separator}${projectName}.zip`;
-    })()
+  const elapsedSeconds = $derived.by(() => {
+    if (startedAt === 0) return 0;
+    // 完成/取消后计时停住, 不再随 wall clock 增长。
+    void tick;
+    const end = finishedAt > 0 ? finishedAt : Date.now();
+    return Math.max(0, (end - startedAt) / 1000);
+  });
+  const elapsedText = $derived(formatClock(elapsedSeconds));
+
+  /** 按已打包文件数估算剩余时间; 刚开始一个文件都没有时给不出有意义的数字。 */
+  const etaText = $derived.by(() => {
+    if (phase !== 'working' || stage !== 'pack' || packed <= 0 || packCount <= packed) return '';
+    const remaining = ((packCount - packed) / packed) * elapsedSeconds;
+    if (!Number.isFinite(remaining) || remaining < 1) return '';
+    return `预计还需 ${formatClock(remaining)}`;
+  });
+
+  const phaseText = $derived.by(() => {
+    if (phase === 'done') return '打包完成';
+    if (phase === 'failed') return '打包失败';
+    if (phase !== 'working') return '';
+    if (cancelRequested) return '正在取消…';
+    return stage === 'scan' ? '正在扫描' : '正在打包';
+  });
+
+  const countText = $derived.by(() => {
+    if (phase === 'done') return `${result?.count ?? 0} 个文件`;
+    if (stage === 'scan') return `已收集 ${scanned} 个文件`;
+    return `${packed} / ${packCount} 个文件`;
+  });
+
+  const sizeText = $derived.by(() => {
+    // 完成页的体积写在结果摘要里, 进度行再说一遍就是重复。
+    if (phase === 'done') return '';
+    if (stage === 'scan') return formatBytes(scanSize);
+    return `已压缩 ${formatBytes(compressed)} · 原始 ${formatBytes(packSize)}`;
+  });
+
+  /** 正在处理的文件名: 扫描阶段是"还在动"的唯一证据, 打包阶段让用户知道卡在哪个文件上。 */
+  const currentFile = $derived(stage === 'scan' ? scanFile : packFile);
+
+  const problemSummary = $derived(summarizeProblems(problems, 5));
+  const problemDetails = $derived(
+    problemSummary.shown.concat(problemSummary.hidden > 0 ? [`另有 ${problemSummary.hidden} 条未显示。`] : [])
+  );
+  const problemTitle = $derived(
+    phase === 'done'
+      ? `${problemSummary.total} 个文件没能进包，其余已打包完成。`
+      : `${problemSummary.total} 个文件有问题，打包已继续。`
   );
 
-  // 初值只在挂载时取一次
-  destination = (() => defaultDestination)();
+  /** footer 左侧常驻摘要: 打包中不写 (进度行已经说清楚了)。 */
+  const footerStatus = $derived.by(() => {
+    if (phase === 'failed') return { level: 'error', text: '打包失败' };
+    if (phase === 'done') {
+      return problemSummary.total > 0
+        ? { level: 'warning', text: `${problemSummary.total} 个文件没能进包` }
+        : { level: 'ok', text: `已生成 · ${formatBytes(finalSize)}` };
+    }
+    return null;
+  });
 
-  function formatSize(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  const dialogTitle = $derived(
+    phase === 'idle' ? '生成快照' : phase === 'done' ? '打包完成' : phase === 'failed' ? '打包失败' : '正在打包'
+  );
+
+  function pushOperationError(message: string): void {
+    if (!message || operationErrors.includes(message)) return;
+    operationErrors = [...operationErrors, message];
+  }
+
+  /** 事件里给的是绝对路径, 进度行只留文件名。 */
+  function fileName(path: string): string {
+    return path.split(/[\\/]/).pop() ?? path;
   }
 
   function handleEvent(event: SnapshotEvent): void {
     switch (event.type) {
       case 'scanStart':
-        phase = 'scanning';
+        stage = 'scan';
         scanned = 0;
+        scanSize = 0;
+        scanFile = '';
         break;
       case 'scanFile':
-        scanned = event.index + 1;
+        scanned = event.index;
         scanSize = event.cumulativeSize;
-        scanFile = event.path.split(/[\\/]/).pop() ?? event.path;
+        scanFile = fileName(event.path);
         break;
       case 'scanComplete':
         packCount = event.count;
         packSize = event.totalSize;
         break;
       case 'packStart':
-        phase = 'packing';
+        stage = 'pack';
         packCount = event.count;
         packSize = event.totalSize;
         break;
       case 'packFile':
-        packed = event.index + 1;
+        packed = event.index;
         compressed = event.cumulativeCompressedSize;
+        packFile = fileName(event.path);
         break;
       case 'packComplete':
         finalSize = event.finalSize;
         break;
       case 'scanError':
       case 'packError':
-        errors = [...errors, event.message];
+        problems = [...problems, event.message];
         break;
+    }
+  }
+
+  /**
+   * 检查输出位置是否已存在。
+   *
+   * `avoidCollision` 只给默认路径用 (打开对话框时): 此时名字是程序起的, 撞名就顺延成
+   * `demo (1).zip`。用户自己选过路径、或刚打完一次之后再查, 一律传 `false` ——
+   * 在背后把用户起的名字换掉, 会让他找不到自己刚选的位置。
+   */
+  async function checkDestination(avoidCollision: boolean): Promise<void> {
+    const sequence = ++destinationSequence;
+    const initial = destination.trim();
+    destinationExists = false;
+    if (!initial) return;
+    try {
+      let candidate = initial;
+      let exists = (await fs.exists(candidate)).exists;
+      let index = 1;
+      while (avoidCollision && exists && index <= 99) {
+        candidate = numberedSnapshotPath(initial, index);
+        index += 1;
+        exists = (await fs.exists(candidate)).exists;
+      }
+      if (sequence !== destinationSequence) return;
+      if (candidate !== initial) destination = candidate;
+      destinationExists = exists;
+    } catch (error) {
+      if (sequence !== destinationSequence) return;
+      destinationExists = false;
+      pushOperationError(String(error));
     }
   }
 
@@ -104,21 +232,24 @@
     try {
       const chosen = await save({
         title: '保存快照',
-        defaultPath: destination || defaultDestination,
+        defaultPath: destination || undefined,
         filters: [{ name: '压缩包', extensions: ['zip'] }],
       });
-      if (chosen) destination = chosen;
-    } catch {
-      // 用户取消不是错误
+      if (!chosen) return;
+      destination = chosen;
+      await checkDestination(false);
+    } catch (error) {
+      pushOperationError(String(error));
     }
   }
 
   async function pack(): Promise<void> {
     const source = projectPath;
     const target = destination.trim();
-    if (!source || !target) return;
+    if (!source || !target || running) return;
 
-    phase = 'scanning';
+    phase = 'working';
+    stage = 'scan';
     scanned = 0;
     scanSize = 0;
     scanFile = '';
@@ -126,132 +257,312 @@
     packCount = 0;
     packSize = 0;
     compressed = 0;
+    packFile = '';
     finalSize = 0;
-    errors = [];
+    problems = [];
+    failureDetails = [];
+    operationErrors = [];
+    notice = '';
     result = null;
+    cancelRequested = false;
+    startedAt = Date.now();
+    finishedAt = 0;
 
     try {
-      result = await packSnapshot(source, target, handleEvent);
-      errors = result.errors;
-      finalSize = result.finalSize;
-      phase = result.aborted ? 'failed' : 'done';
+      const finished = await packSnapshot(source, target, handleEvent);
+      finishedAt = Date.now();
+      result = finished;
+      if (finished.cancelled) {
+        // 取消是用户主动行为, 退回表单, 不当成错误。
+        afterCancel();
+        return;
+      }
+      problems = finished.errors;
+      finalSize = finished.finalSize;
+      if (finished.aborted) {
+        phase = 'failed';
+        failureDetails = finished.errors.length > 0 ? finished.errors : ['打包被中断，输出位置没有留下压缩包。'];
+      } else {
+        phase = 'done';
+      }
+      void checkDestination(false);
     } catch (error) {
-      errors = [String(error)];
+      finishedAt = Date.now();
       phase = 'failed';
+      // 已有任务在跑时说清楚状态, 别让用户以为是自己的操作出错。
+      failureDetails = [
+        isSnapshotBusy(error) ? `${snapshotErrorText(error)}。等它结束再试。` : snapshotErrorText(error),
+      ];
     }
   }
 
-  async function openContainingFolder(): Promise<void> {
-    const target = result ? destination : destination;
+  async function cancel(): Promise<void> {
+    if (cancelRequested) return;
+    cancelRequested = true;
+    try {
+      await cancelSnapshot();
+    } catch (error) {
+      pushOperationError(String(error));
+      cancelRequested = false;
+    }
+  }
+
+  function afterCancel(): void {
+    phase = 'idle';
+    result = null;
+    startedAt = 0;
+    finishedAt = 0;
+    cancelRequested = false;
+    notice = '已取消打包。';
+    void checkDestination(false);
+  }
+
+  async function openFolder(): Promise<void> {
+    const target = destination.trim();
     if (!target) return;
     try {
       // 与资源浏览器的「在文件夹中显示」同一个 API: open_path 需要额外 scope,
       // revealItemInDir 走的是插件默认放行的命令。
       await revealItemInDir(target);
     } catch (error) {
-      errors = [...errors, String(error)];
+      pushOperationError(String(error));
     }
   }
+
+  /**
+   * 删除刚打出来的压缩包 (移到系统回收站, 可恢复)。
+   *
+   * 只在完成页给这个入口: 用户发现漏了文件时, 不用退出对话框再去文件管理器里翻。
+   */
+  function deleteOutput(): void {
+    const target = destination.trim();
+    if (!target) return;
+    requestConfirm({
+      title: '删除生成的压缩包？',
+      description: '文件会移到系统回收站，之后可以再恢复。',
+      detail: target,
+      confirmLabel: '删除',
+      danger: true,
+      action: () => void removeOutput(target),
+    });
+  }
+
+  async function removeOutput(target: string): Promise<void> {
+    // 文件可能已经被用户挪走/删掉: 这时不该弹一个删除失败的报错。
+    if (!(await fs.exists(target)).exists) {
+      afterDelete('压缩包已不存在，没有删除任何内容。');
+      return;
+    }
+    try {
+      await moveToTrash(target);
+      afterDelete('已删除压缩包（在系统回收站里可以恢复）。');
+    } catch (error) {
+      pushOperationError(String(error));
+    }
+  }
+
+  /** 删除之后回到表单, 并刷新"同名文件已存在"的提示。 */
+  function afterDelete(message: string): void {
+    phase = 'idle';
+    result = null;
+    problems = [];
+    failureDetails = [];
+    finalSize = 0;
+    startedAt = 0;
+    finishedAt = 0;
+    notice = message;
+    void checkDestination(false);
+  }
+
+  onMount(() => {
+    // 没有项目时不该有默认输出位置 (相对路径落在进程工作目录里最容易出事)。
+    destination = projectPath ? defaultSnapshotPath(projectPath, projectName) : '';
+    void checkDestination(true);
+  });
+
+  /* 打包中每 500ms 让「已用时间」重算一次; 空闲时不要整屏重渲染。 */
+  $effect(() => {
+    if (!running) return;
+    const id = setInterval(() => {
+      tick += 1;
+    }, 500);
+    return () => clearInterval(id);
+  });
 </script>
 
-<AppDialog title="生成快照" iconName="Archive" size="medium" closeOnBackdrop={!running} {onClose}>
-  <div class="snapshot-body">
-    <!--
-      打包规则必须先讲清楚: 快照是**精简打包** —— 只放被语句与配置引用到的资源,
-      未引用的资源不会进包。不说的话用户会以为包是坏的。
-    -->
-    <p class="snapshot-intro">从初始场景 start.txt 和配置出发，收集引用到的资源，其余文件原样保留。</p>
+<AppDialog
+  title={dialogTitle}
+  iconName="Archive"
+  size="medium"
+  closeOnBackdrop={!running}
+  onClose={() => {
+    // 打包中不允许直接关窗: 先「取消」, 否则任务在后台继续而界面再也看不到结果。
+    if (!running) onClose();
+  }}
+>
+  {#if phase === 'idle'}
+    <div class="snapshot-body">
+      {#if operationErrors.length > 0}
+        <StatusBanner
+          level="warning"
+          title={`${operationErrors.length} 条操作未完成`}
+          details={operationErrors}
+          bind:open={operationsOpen}
+        >
+          {#snippet actions()}
+            <Button appearance="bare" onclick={() => (operationErrors = [])}>清除</Button>
+          {/snippet}
+        </StatusBanner>
+      {/if}
+      {#if notice}
+        <p class="muted" role="status">{notice}</p>
+      {/if}
 
-    <p class="snapshot-note">
-      <strong>变量插值拼出的资源名不会进包</strong>
       <!--
-        这里的花括号必须写成实体 (`&#123;` / `&#125;`) —— Svelte 模板里的 `{...}` 是**表达式**,
-        直接写 `bg:{bgName}` 会被当成变量名 `bgName`, 编译期报 "Cannot find name"。
+        打包规则必须先讲清楚: 快照是**精简打包** —— 只放被语句与配置引用到的资源,
+        未引用的资源不会进包。不说的话用户会以为包是坏的。
       -->
-      ：bg:&#123;bgName&#125;、callScene:&#123;chapter&#125; 这类名字打包器只看到字面量，资源找不到也不会被打包。请改用字面量，或打包后手动补进压缩包。
-    </p>
+      <p class="snapshot-intro">从初始场景 start.txt 和配置出发，收集引用到的资源，其余文件原样保留。</p>
 
-    <div class="settings-group">
-      <h3>打包内容</h3>
-      <div class="settings-field">
-        <span class="settings-label">输出到</span>
+      <p class="snapshot-note">
+        <strong>变量插值拼出的资源名不会进包</strong>
         <!--
-          只读路径字段 + 单图标浏览按钮, 用的是全应用统一的 `.input-row` (输入框在左、按钮在右,
-          `align-items: stretch` 保证两者同高)。`readonly` 是因为路径必须来自"浏览"按钮; 用原生
-          `<input>` 而不是 `ui/Input.svelte` (后者没有暴露 `readonly`), 类名仍是 `.ui-input`。
+          这里的花括号必须写成实体 (`&#123;` / `&#125;`) —— Svelte 模板里的 `{...}` 是**表达式**,
+          直接写 `bg:{bgName}` 会被当成变量名 `bgName`, 编译期报 "Cannot find name"。
         -->
-        <div class="input-row">
-          <input
-            class="ui-input"
-            readonly
-            value={destination}
-            placeholder="选择快照压缩包的输出位置"
-            title={destination}
-            disabled={running}
-          />
-          <Button icon="FolderOpen" title="选择输出位置" disabled={running} onclick={() => void pickDestination()} />
+        ：bg:&#123;bgName&#125;、callScene:&#123;chapter&#125; 这类名字打包器只看到字面量，资源找不到也不会被打包。请改用字面量，或打包后手动补进压缩包。
+      </p>
+
+      <section class="settings-group">
+        <h3>打包内容</h3>
+        <div class="settings-field">
+          <span class="settings-label">输出到</span>
+          <!--
+            只读路径字段 + 单图标浏览按钮, 用的是全应用统一的 `.input-row` (输入框在左、按钮在右,
+            `align-items: stretch` 保证两者同高)。`readonly` 是因为路径必须来自"浏览"按钮; 用原生
+            `<input>` 而不是 `ui/Input.svelte` (后者没有暴露 `readonly`), 类名仍是 `.ui-input`。
+          -->
+          <div class="input-row">
+            <input
+              class="ui-input"
+              readonly
+              value={destination}
+              placeholder="选择快照压缩包的输出位置"
+              title={destination}
+            />
+            <Button icon="FolderOpen" title="选择输出位置" onclick={() => void pickDestination()} />
+          </div>
+          {#if destinationExists}
+            <span class="field-warning" role="status">同名文件已存在，打包将覆盖（原文件会被替换，无法恢复）</span>
+          {/if}
         </div>
-      </div>
+      </section>
     </div>
+  {:else}
+    <div class="snapshot-body">
+      {#if operationErrors.length > 0}
+        <StatusBanner
+          level="warning"
+          title={`${operationErrors.length} 条操作未完成`}
+          details={operationErrors}
+          bind:open={operationsOpen}
+        >
+          {#snippet actions()}
+            <Button appearance="bare" onclick={() => (operationErrors = [])}>清除</Button>
+          {/snippet}
+        </StatusBanner>
+      {/if}
 
-    {#if phase !== 'idle'}
-      <div class="settings-group">
-        <h3>
-          {#if phase === 'scanning'}正在扫描…
-          {:else if phase === 'packing'}正在打包…
-          {:else if phase === 'done'}打包完成
-          {:else}打包失败{/if}
-        </h3>
+      <div class="snapshot-progress-block">
+        <div class="export-progress-track">
+          <div
+            class="export-progress-fill"
+            class:export-progress-fill-indeterminate={indeterminate}
+            style="width: {indeterminate ? 30 : percent}%"
+          ></div>
+        </div>
+        <div class="export-progress-meta">
+          <span>{phaseText}</span>
+          {#if !indeterminate}
+            <span>{percent}%</span>
+          {/if}
+          <span>{countText}</span>
+          {#if sizeText}
+            <span>{sizeText}</span>
+          {/if}
+          {#if startedAt > 0}
+            <span>已用 {elapsedText}</span>
+          {/if}
+          {#if etaText}
+            <span>{etaText}</span>
+          {/if}
+        </div>
 
-        {#if phase === 'scanning'}
-          <!-- 扫描阶段没有总量, 因此只能显示"正在收集哪个文件" + 已扫数量 -->
-          <p class="snapshot-line">
-            正在收集 {scanFile || '…'} · {scanned} 个文件 · {formatSize(scanSize)}
+        {#if running && currentFile}
+          <p class="snapshot-current" title={currentFile}>
+            {stage === 'scan' ? '正在收集' : '正在写入'}
+            {currentFile}
           </p>
-        {:else if phase === 'packing'}
-          <div class="snapshot-progress">
-            <div class="snapshot-progress-fill" style="width:{percent}%"></div>
-          </div>
-          <p class="muted">
-            {packed} / {packCount} 个文件 · 已压缩 {formatSize(compressed)} / 原始 {formatSize(packSize)}
-          </p>
-        {:else if phase === 'done'}
-          <p class="muted">
-            {result?.count ?? 0} 个文件 · 原始 {formatSize(result?.totalSize ?? 0)} → 压缩后 {formatSize(finalSize)}
-          </p>
-        {/if}
-
-        {#if errors.length > 0}
-          <div class="snapshot-errors">
-            <p class="snapshot-errors-head">
-              <Icon name="Warning" size={14} />
-              {errors.length} 个问题
-            </p>
-            <ul>
-              {#each errors.slice(0, 50) as message, index (index)}
-                <li>{message}</li>
-              {/each}
-            </ul>
-            {#if errors.length > 50}
-              <p class="muted">还有 {errors.length - 50} 条未显示。</p>
-            {/if}
-          </div>
         {/if}
       </div>
+
+      {#if phase === 'done'}
+        <aside class="export-summary">
+          <h4>打包结果</h4>
+          <dl>
+            <dt>文件</dt>
+            <dd>{result?.count ?? 0} 个</dd>
+            <dt>体积</dt>
+            <dd>{snapshotSizeText(result?.totalSize ?? 0, finalSize)}</dd>
+            <dt>耗时</dt>
+            <dd>{elapsedText}</dd>
+            <dt>输出</dt>
+            <dd title={destination}>{destination}</dd>
+          </dl>
+        </aside>
+      {/if}
+
+      {#if phase === 'failed'}
+        <StatusBanner
+          level="error"
+          title="打包失败"
+          details={failureDetails}
+          open={true}
+          className="snapshot-error-scroll"
+        />
+      {:else if problemSummary.total > 0}
+        <StatusBanner level="warning" title={problemTitle} details={problemDetails} bind:open={problemsOpen} />
+      {/if}
+    </div>
+  {/if}
+
+  {#snippet footerLeading()}
+    {#if footerStatus}
+      <span class="export-footer-status export-footer-status-{footerStatus.level}" role="status">
+        {footerStatus.text}
+      </span>
     {/if}
-  </div>
+  {/snippet}
 
   {#snippet footer()}
-    {#if phase === 'done'}
-      <Button icon="FolderOpen" onclick={() => void openContainingFolder()}>打开所在目录</Button>
-    {/if}
-    <!-- 打包中**允许**关闭: 打包在后端跑, 关掉对话框只是不再看进度 (见文件头契约) -->
-    <Button onclick={onClose}>关闭</Button>
-    {#if phase === 'idle' || phase === 'failed'}
+    {#if running}
+      <Button onclick={() => void cancel()} disabled={cancelRequested}>
+        {cancelRequested ? '正在取消…' : '取消'}
+      </Button>
+    {:else if phase === 'done'}
+      <Button icon="Delete" appearance="danger-outline" onclick={deleteOutput}>删除文件</Button>
+      <Button icon="FolderOpen" onclick={() => void openFolder()}>打开所在目录</Button>
+      <Button appearance="primary" onclick={onClose}>完成</Button>
+    {:else if phase === 'failed'}
+      <Button icon="ArrowClockwise" onclick={() => void pack()}>重新打包</Button>
+      <Button appearance="primary" onclick={onClose}>关闭</Button>
+    {:else}
+      <Button onclick={onClose}>关闭</Button>
       <Button
         appearance="primary"
         icon="Archive"
         disabled={!projectPath || !destination.trim()}
+        title={!projectPath ? '先打开一个项目' : undefined}
         onclick={() => void pack()}
       >
         开始打包
