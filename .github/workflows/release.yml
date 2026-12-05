@@ -20,10 +20,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 版本号只有一个来源: 发行 tag (发版) 或手动输入 (workflow_dispatch)。
+  # 单独成一个 job, 免得每个矩阵任务各算一遍, 也保证发版与手动触发的校验一致。
+  prepare:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.event_name }}" = "release" ]; then
+            VERSION="${{ github.ref_name }}"
+          else
+            VERSION="${{ inputs.version }}"
+          fi
+          VERSION="${VERSION#v}"
+
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
+            echo "::error::版本号 '$VERSION' 不合法, 期望形如 0.4.0"
+            exit 1
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "版本号: $VERSION"
+
   build:
     name: build (${{ matrix.os-label }})
+    needs: prepare
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -68,8 +101,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
-      # Windows 上 Ink 默认开启 video-export, 会在 build.rs 里编译并静态链接 C++ 渲染器。
-      # windows-latest 镜像不再预装 Vulkan SDK, 由 action 安装并导出 VULKAN_SDK / PATH。
+      # Windows 上 Ink 与 kit 都会静态链接 C++ 渲染器, 需要 Vulkan SDK 与 vcpkg。
       - uses: ./.github/actions/setup-vulkan
         if: matrix.os == 'windows-latest'
 
@@ -117,25 +149,6 @@ jobs:
         with:
           bun-version: '1.4.2'
 
-      # 版本号只有一个来源: 发行 tag (发版) 或手动输入 (workflow_dispatch), 并做一次格式校验,
-      # 免得算出一个 "main" 这样的版本号还一路写进产物名
-      - name: Resolve version
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" = "release" ]; then
-            VERSION="${{ github.ref_name }}"
-          else
-            VERSION="${{ inputs.version }}"
-          fi
-          VERSION="${VERSION#v}"
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
-            echo "::error::版本号 '$VERSION' 不合法, 期望形如 0.4.0"
-            exit 1
-          fi
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "版本号: $VERSION"
-
       - name: Install Ink dependencies
         working-directory: bin/webgal-ink
         run: bun install --frozen-lockfile
@@ -154,6 +167,10 @@ jobs:
             --bundles ${{ matrix.ink-bundles }} `
             --config $conf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # 与 Ink 共用同一份 target 目录; Windows 上这里只复用已编译好的 C++ 渲染器。
+      - name: Build kit
+        run: cargo build -p webgal-kit --locked --target ${{ matrix.target }} --release
 
       - name: Package Ink installer
         shell: bash
@@ -187,9 +204,6 @@ jobs:
             (cd "$(dirname "$INSTALLER")" && zip -r "$GITHUB_WORKSPACE/$ARCHIVE" "$(basename "$INSTALLER")")
           fi
           ls -lh "$ARCHIVE"
-
-      - name: Build kit
-        run: cargo build -p webgal-kit --target ${{ matrix.target }} --release
 
       - name: Package kit
         shell: bash

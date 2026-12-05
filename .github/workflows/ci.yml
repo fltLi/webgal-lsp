@@ -27,6 +27,7 @@ jobs:
     outputs:
       rust: ${{ steps.classify.outputs.rust }}
       web: ${{ steps.classify.outputs.web }}
+      ink: ${{ steps.classify.outputs.ink }}
       native: ${{ steps.classify.outputs.native }}
       video_rust: ${{ steps.classify.outputs.video_rust }}
     steps:
@@ -41,17 +42,35 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="origin/${{ github.base_ref }}"
-          else
-            base="HEAD^"
-          fi
+          # 改动集合的来源随事件不同: PR 对 base, push 对 before (一次推送可能含多个提交),
+          # 手动触发没有基线, 直接全量跑。
+          case "${{ github.event_name }}" in
+            pull_request)
+              base="origin/${{ github.base_ref }}"
+              files=$(git diff --name-only "$base"...HEAD) || files="__ALL__"
+              ;;
+            push)
+              base="${{ github.event.before }}"
+              if [ -z "$base" ] || [[ "$base" =~ ^0+$ ]]; then
+                files="__ALL__"
+              else
+                # 一次推送可能含多个提交, 用两点 diff 覆盖整个推送范围。
+                files=$(git diff --name-only "$base" HEAD) || files="__ALL__"
+              fi
+              ;;
+            *)
+              files="__ALL__"
+              ;;
+          esac
 
-          # 拿不到 diff (浅克隆 / 强制推送 / 仓库首个提交) 时按"全部变动"处理。
-          if ! files=$(git diff --name-only "$base"...HEAD 2>/dev/null) || [ -z "$files" ]; then
-            files="__ALL__"
+          # 没有改动 (例如只改了提交信息) 就什么都不跑, 不按"全部变动"处理。
+          if [ "$files" = "__ALL__" ]; then
+            echo "改动文件: 全部"
+          elif [ -z "$files" ]; then
+            echo "改动文件: 无"
+          else
+            echo "改动文件:"; printf '%s\n' "$files"
           fi
-          echo "改动文件:"; printf '%s\n' "$files"
 
           # 用 bash 正则而不是 `grep -q`: 后者在 set -o pipefail 下会因为上游 SIGPIPE
           # 返回 141, 把命中误判成未命中。
@@ -65,10 +84,11 @@ jobs:
 
           # 动到 CI 自身或 .github/actions 时所有区域都算命中, 免得改坏过滤规则却测不出来。
           {
-            echo "rust=$(matches '^(crates/|Cargo\.(toml|lock)$|\.github/|rust-toolchain)' && echo true || echo false)"
+            echo "rust=$(matches '^(crates/|bin/webgal-kit/|bin/webgal-ink/src-tauri/|Cargo\.(toml|lock)$|\.github/|rust-toolchain)' && echo true || echo false)"
             echo "web=$(matches '^(bin/webgal-ink/|packages/|\.github/)' && echo true || echo false)"
+            echo "ink=$(matches '^(bin/webgal-ink/src-tauri/|Cargo\.(toml|lock)$|\.github/)' && echo true || echo false)"
             echo "native=$(matches '^(native/|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|\.clang-(format|tidy)$|\.github/)' && echo true || echo false)"
-            echo "video_rust=$(matches '^(native/|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|crates/webgal-video-|bin/webgal-ink/src-tauri/|Cargo\.(toml|lock)$|\.github/)' && echo true || echo false)"
+            echo "video_rust=$(matches '^(native/|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|crates/webgal-video-|bin/webgal-ink/src-tauri/|bin/webgal-kit/|Cargo\.(toml|lock)$|\.github/)' && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
 
   # Rust 侧: 格式与 lint 先跑 (最快暴露问题), 测试并行跑, 二者共享 rust-cache。
@@ -162,11 +182,12 @@ jobs:
         working-directory: ${{ matrix.dir }}
         run: bun run build
 
-  # Ink 后端 (crate webgal-ink) 要在 Linux 上单独验一次: 它需要 Tauri 系统依赖与前端产物
+  # Ink 后端 (crate webgal-ink) 要在 Linux 上单独验一次: 它需要 Tauri 系统依赖与前端产物,
+  # 因此只在后端或依赖清单变动时运行, 不跟着纯前端改动重跑。
   ink-backend:
     name: Ink backend (clippy)
     needs: changes
-    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.ink == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -360,9 +381,13 @@ jobs:
       - name: Clippy
         run: cargo clippy -p webgal-video-export -p webgal-video-render-sys --all-targets -- --deny warnings
 
-      # 只有真正链接出 webgal-ink.exe 才能验证 src-tauri/build.rs 的延迟加载声明。
-      - name: Build Ink backend
-        run: cargo build -p webgal-ink
+      # 只有真正链接出 webgal-ink.exe / webgal-kit.exe 才能验证两个 build.rs 的延迟加载声明。
+      - name: Build Ink backend and kit
+        run: cargo build -p webgal-ink -p webgal-kit
+
+      # kit 的路径归类与文件读写有 Windows 专属分支, 在链接通过后补一次测试。
+      - name: Test kit
+        run: cargo test -p webgal-kit
 
       # build.rs 里 CMake/vcpkg/Vulkan 的报错都在 cargo 的 build script 输出里。
       - name: Upload failure logs
