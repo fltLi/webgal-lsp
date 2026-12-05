@@ -20,6 +20,8 @@ use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 use webgal_snapshot::{Error, PackerBuilder, ProgressReporter};
 use zip::CompressionMethod;
 
+use crate::report::format_size;
+
 /// 打包项目快照
 #[derive(Debug, Args)]
 pub struct SnapshotArgs {
@@ -288,22 +290,6 @@ fn progress_bar(fraction: f64) -> String {
     format!("[{}{}]", "█".repeat(filled), "░".repeat(empty))
 }
 
-/// 人类可读的文件体积
-fn format_size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    let mut value = bytes as f64;
-    let mut unit = 0;
-    while value >= 1024.0 && unit < UNITS.len() - 1 {
-        value /= 1024.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{bytes} B")
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
-    }
-}
-
 /// 人类可读的耗时
 fn format_duration(duration: Duration) -> String {
     if duration.as_secs() > 0 {
@@ -538,6 +524,8 @@ pub fn run(args: SnapshotArgs) -> Result<i32> {
 #[cfg(test)]
 mod tests {
     use webgal_snapshot::ErrorKind;
+
+    use crate::report::format_size;
 
     use super::*;
 
