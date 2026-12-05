@@ -1,0 +1,2 @@
+# 构建期生成的发行版数据, 不入库。
+static/data/release.json

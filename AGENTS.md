@@ -48,6 +48,7 @@
 | `bin/webgal-ink/src-tauri/` | Ink 后端（crate `webgal-ink`），Tauri command 与本地服务 |
 | `bin/webgal-kit` | 命令行工具（crate `webgal-kit`）：`lsp` / `check` / `format` / `snapshot` / `video` |
 | `packages/webgal-novel-preprocess` | 小说文本预处理（纯逻辑库） |
+| `website/` | 宣传页（SvelteKit 静态站，预渲染），经 `.github/workflows/deploy.yml` 发布到 GitHub Pages |
 | `scripts/` | 仓库级 Python 脚本（源码构成普查等） |
 | `CMakeLists.txt` / `CMakePresets.json` / `vcpkg.json` | 原生代码唯一 workspace 入口，只服务 `native/` |
 
@@ -83,17 +84,17 @@
 根目录只做编排，所有命令都是薄封装：
 
 ```bash
-bun run install:all            # webgal-ink + novel-preprocess
-bun run check                  # TS 两模块 + Python 快检，不含 build（日常用这个）
+bun run install:all            # webgal-ink + novel-preprocess + website
+bun run check                  # TS 两模块 + website + Python 快检，不含 build（日常用这个）
 bun run check:full             # check + 各模块 build + rust fmt/clippy/test
-bun run format / format-check  # TS + Python 格式化 / 校验
-bun run lint / type-check      # 两个 TS 模块（+ pyright）
-bun run test                   # webgal-ink 与 novel-preprocess 的 vitest
+bun run format / format-check  # TS + website + Python 格式化 / 校验
+bun run lint / type-check      # TS 两模块 + website（+ pyright）
+bun run test                   # webgal-ink、novel-preprocess 与 website 的 vitest
 bun run format:py / type-check:py    # 只跑 Python 那一半
 bun run build:web
 ```
 
-单个模块用 `bun run --cwd <bin/webgal-ink|packages/xxx> <script>`；每个子模块都有 `check`
+单个模块用 `bun run --cwd <bin/webgal-ink|packages/xxx|website> <script>`；每个子模块都有 `check`
 （format-check + lint + type-check [ + test ]），CI 直接调它。
 
 ```bash
