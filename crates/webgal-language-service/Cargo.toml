@@ -9,13 +9,6 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[features]
-default = []
-simulate-diagnose = ["dep:webgal-simulate"] # 基于模拟执行的代码诊断
-
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [dependencies]
 count = { workspace = true, features = ["hash"] }
 expression.workspace = true
@@ -23,7 +16,7 @@ path-tree.workspace = true
 json-language-service = { workspace = true, features = ["lsp"] }
 
 webgal-language-core.workspace = true
-webgal-simulate = { workspace = true, features = ["lsp"], optional = true }
+webgal-simulate = { workspace = true, features = ["lsp"] }
 
 anyhow.workspace = true
 thiserror.workspace = true
@@ -38,17 +31,3 @@ rayon.workspace = true
 percent-encoding.workspace = true
 
 lsp-types.workspace = true
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-webgal-language-core = { workspace = true, features = ["serde"] }
-
-serde.workspace = true
-serde-wasm-bindgen = "0.6"
-
-wasm-bindgen = "0.2"
-
-[package.metadata.wasm-pack.profile.dev]
-wasm-opt = ["-O1", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]
-
-[package.metadata.wasm-pack.profile.release]
-wasm-opt = ["-Oz", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]

@@ -2,14 +2,12 @@ use std::result;
 
 use getset::Getters;
 use path_tree::{Entry, Folder, Node, canonicalize};
-#[cfg(feature = "simulate-diagnose")]
-use webgal_language_core::element::AnimationList;
 use webgal_language_core::{
     config::Config,
+    element::AnimationList,
     resource::{ResourceInfo, ResourceKind},
     sentence::Scene,
 };
-#[cfg(feature = "simulate-diagnose")]
 use webgal_simulate::ProjectView;
 
 pub use error::*;
@@ -215,7 +213,6 @@ impl Project {
     }
 }
 
-#[cfg(feature = "simulate-diagnose")]
 impl<'a> ProjectView<'a> for &'a Project {
     fn get_config(&self) -> &'a Config {
         self.config()

@@ -24,7 +24,7 @@
 // 落点如下, 改一处要同步全部:
 //   - native/webgal-video-render/CMakeLists.txt (CMake 的测试可执行文件);
 //   - crates/webgal-video-render-sys/build.rs (它自己的测试);
-//   - crates/webgal-video-export/build.rs 与 editor/src-tauri/build.rs (最终二进制)。
+//   - crates/webgal-video-export/build.rs 与 bin/webgal-ink/src-tauri/build.rs (最终二进制)。
 #pragma comment(lib, "delayimp")
 
 namespace webgal::vk {

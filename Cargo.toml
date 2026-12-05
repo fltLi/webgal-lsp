@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "editor/src-tauri"]
+members = ["crates/*", "bin/webgal-ink/src-tauri", "bin/webgal-kit"]
 
 [workspace.package]
 edition = "2024"
@@ -25,6 +25,7 @@ webgal-snapshot.path = "./crates/webgal-snapshot"
 webgal-video-export.path = "./crates/webgal-video-export"
 webgal-video-render-sys.path = "./crates/webgal-video-render-sys" # private
 
+tracing = "0.1"
 anyhow = "1.0"
 thiserror = "2.0"
 

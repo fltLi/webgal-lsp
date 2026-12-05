@@ -26,7 +26,6 @@
 | `NINJA` | Apache-2.0 | 构建 |
 | `GLSLANG` | Apache-2.0 | `glslc` 把 GLSL 编成 SPIR-V |
 | `LLVM_TOOLS` | Apache-2.0 WITH LLVM-exception | clang-format / clang-tidy |
-| `WASM_PACK` | MIT OR Apache-2.0 | 构建 wasm 包 |
 | `WEB_TOOLCHAIN` | MIT | Vite / Vitest / ESLint / Prettier / SvelteKit |
 
 ## 系统或用户提供
