@@ -13,6 +13,28 @@
             "cwd": "${workspaceFolder}/bin/webgal-ink",
             "console": "integratedTerminal",
             "internalConsoleOptions": "neverOpen"
+        },
+        {
+            "name": "Launch Website",
+            "type": "node",
+            "request": "launch",
+            "runtimeExecutable": "bun",
+            "runtimeArgs": [
+                "run",
+                "dev",
+                "--open"
+            ],
+            "cwd": "${workspaceFolder}/website",
+            "console": "integratedTerminal",
+            "internalConsoleOptions": "neverOpen"
+            // 自动打开浏览器交给 Vite 的 `--open`, 不用 serverReadyAction:
+            //
+            // 1. `dev` 是复合脚本 (`node fetch-release.mjs && vite dev`): 调试器先附加到 fetch-release,
+            //    它退出后会话重置、再附加到 vite, serverReadyAction 跟着会话生命周期, 重置后不再触发。
+            // 2. Vite 8 给端口号套 ANSI 颜色码, 正则要额外容错才能捕获端口。
+            // 3. 端口被占用时 Vite 会换端口 (5173 -> 5174), 交给 Vite 自己开就不会开错地址。
+            //
+            // bun 把追加参数放在整条脚本末尾, 因此 `--open` 正好落到 `vite dev` 上。
         }
     ]
 }

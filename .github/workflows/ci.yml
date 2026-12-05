@@ -27,6 +27,7 @@ jobs:
     outputs:
       rust: ${{ steps.classify.outputs.rust }}
       web: ${{ steps.classify.outputs.web }}
+      website: ${{ steps.classify.outputs.website }}
       ink: ${{ steps.classify.outputs.ink }}
       native: ${{ steps.classify.outputs.native }}
       video_rust: ${{ steps.classify.outputs.video_rust }}
@@ -86,6 +87,7 @@ jobs:
           {
             echo "rust=$(matches '^(crates/|bin/webgal-kit/|bin/webgal-ink/src-tauri/|Cargo\.(toml|lock)$|\.github/|rust-toolchain)' && echo true || echo false)"
             echo "web=$(matches '^(bin/webgal-ink/|packages/|\.github/)' && echo true || echo false)"
+            echo "website=$(matches '^(website/|\.github/)' && echo true || echo false)"
             echo "ink=$(matches '^(bin/webgal-ink/src-tauri/|Cargo\.(toml|lock)$|\.github/)' && echo true || echo false)"
             echo "native=$(matches '^(native/|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|\.clang-(format|tidy)$|\.github/)' && echo true || echo false)"
             echo "video_rust=$(matches '^(native/|cmake/|CMakeLists\.txt$|CMakePresets\.json$|vcpkg\.json$|crates/webgal-video-|bin/webgal-ink/src-tauri/|bin/webgal-kit/|Cargo\.(toml|lock)$|\.github/)' && echo true || echo false)"
@@ -180,6 +182,33 @@ jobs:
       - name: Build
         if: matrix.build
         working-directory: ${{ matrix.dir }}
+        run: bun run build
+
+  # 宣传页: 跑它自己的 check (格式 + lint + 类型 + 单测), 再构建一次确认预渲染产物能出来。
+  website:
+    name: Website (check + build)
+    needs: changes
+    if: needs.changes.outputs.website == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+
+      - name: Install dependencies
+        working-directory: website
+        run: bun install --frozen-lockfile
+
+      - name: Check
+        working-directory: website
+        run: bun run check
+
+      # 预渲染失败 (例如 app.html 的注入点被写坏) 只在构建阶段暴露, check 阶段全绿也发现不了。
+      - name: Build
+        working-directory: website
         run: bun run build
 
   # Ink 后端 (crate webgal-ink) 要在 Linux 上单独验一次: 它需要 Tauri 系统依赖与前端产物,

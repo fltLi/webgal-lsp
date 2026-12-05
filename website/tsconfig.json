@@ -1,0 +1,20 @@
+{
+  "//": "不要在这里写 baseUrl/paths: 那会与 SvelteKit 自动生成的 .svelte-kit/tsconfig.json 打架。路径别名统一放 svelte.config.js 的 kit.alias。",
+  "extends": "./.svelte-kit/tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "moduleResolution": "bundler"
+  },
+  "include": ["src/**/*.ts", "src/**/*.svelte"],
+  "exclude": ["./node_modules/**", "tests"]
+}

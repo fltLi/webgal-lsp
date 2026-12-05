@@ -15,6 +15,7 @@
 | `VULKAN_HEADERS` | Apache-2.0 | 头文件与 `vulkan-1.lib` 导入库；运行库由系统提供 |
 | `SMAA_LUT` | MIT | SMAA 抗锯齿查找表，数据取自 three.js 的 SMAA 实现；`native/webgal-video-render/assets/smaa_*.png` |
 | `WEBGAL_TEXTURES` | MPL-2.0 | 雪 / 雨 / 樱花粒子贴图，取自 WebGAL 引擎 `packages/webgal/src/assets/tex/`；`native/webgal-video-render/assets/particle_*.png` |
+| `FLUENT_ICONS` | MIT | 宣传页图标，SVG 路径数据经 `website/src/lib/ui/icons.ts` 内嵌进站点产物 |
 
 ## 仅构建与测试
 

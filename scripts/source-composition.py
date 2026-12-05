@@ -131,6 +131,7 @@ MODULE_GROUPS: List[Tuple[str, str]] = [
     ("bin/webgal-kit", "bin/webgal-kit"),
     ("packages/webgal-novel-preprocess", "packages/webgal-novel-preprocess"),
     ("native/webgal-video-render", "native/webgal-video-render"),
+    ("website", "website"),
 ]
 
 MODULE_OTHER = "其它"
